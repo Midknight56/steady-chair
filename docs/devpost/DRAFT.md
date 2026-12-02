@@ -1,0 +1,69 @@
+# Steady Chair
+
+Steady Chair smooths joystick shake from hand tremor and uses a separate guard to stop the chair before a stair or kerb.
+<!-- 120 characters -->
+
+## Judging criteria at a glance
+
+**Technological Implementation.** The guard held every stop in 10,000 approaches to a stair or kerb in the test world. [Check it](../../src/guard/t5-after.txt)
+
+**Design.** The clinic page fits a filter from 30 seconds of recorded steering. The clinician can review the fit and approve a Room or Travel profile. [Check it](../../src/clinic/clinic.py)
+
+**Potential Impact.** In a clinician survey, 40 percent of power wheelchair patients were reported to find steering and maneuvering difficult or impossible. The survey covered all control types. [Check it](../../README.md#judging-criteria-at-a-glance)
+
+**Innovation & AI Creativity.** We paired a filter that adapts to the strongest shake with a separate guard that can stop motion. In bench replays of recordings set aside from tuning, the adaptive filter cut shake by 57.08 percent at the median. [Check it](../../bench/report.md)
+
+## In short
+
+Hand tremor can make a power wheelchair joystick hard to hold steady. Steady Chair filters the steering input. The filter follows limits approved by a clinician. A separate guard can slow or stop the chair when the sensors see a drop.
+
+## What it does
+
+The clinic page shows how much the steering shakes at each frequency. The clinician picks a Room or Travel profile, reviews the suggested settings and approves them. The controller loads the approved settings and rejects invalid files. [Clinic page](../../src/clinic/clinic.py) [Settings checks](../../src/filter/t4-settings-after.txt)
+
+The demo shows the chair crossing a doorway and stopping at the stairs while forward input is held. [Demo checks](../../evidence/film/live-checks.txt)
+
+## How it was built
+
+The input process sends joystick readings to the filter through QNX messages. The filter receives the readings through a named service. [Sender](../../src/input/main.c) [Receiver](../../src/filter/main.c)
+
+A QNX resource manager lets other programs talk to the drive through device files. A QNX timer lets the drive brake when fresh commands stop. [Drive source](../../src/drive/main.c)
+
+The QNX scheduler gives the guard priority over the filter. The guard reads the sensors and has its own path to request a slower speed or a stop. [Guard source](../../src/guard/main.c) [Filter source](../../src/filter/main.c)
+
+## Challenges
+
+The controller ran on QNX in QEMU, a virtual machine. The chair, drop and tilt sensors, and home were simulated. Steady Chair is a research prototype, not a medical device. It has never driven a physical chair or carried a person. [Test limits](../../README.md#honest-limits)
+
+The drive watches its link to the filter. If the input process exits, the drive brakes and reports loss of that filter link. Old sensor readings can also cause a stop when there is no drop in front of the chair. [Test limits](../../README.md#honest-limits)
+
+## What we learned
+
+Less wobble in the doorway did not lead to a meaningful drop in wall hits. The recordings measure finger motion at rest. We chose how to scale them to joystick travel. [Test limits](../../README.md#honest-limits) [Bench report](../../bench/report.md)
+
+The replay results keep each person's recordings together. We chose the filter settings before checking the people set aside from tuning. [Bench report](../../bench/report.md) [PhysioNet tremor recordings](https://physionet.org/content/tremordb/1.0.0/) [Data licence](https://physionet.org/content/tremordb/view-license/1.0.0/)
+
+## What is next
+
+Run the controller and guard on a physical chair in a controlled test rig. Check how measured joystick motion relates to the tremor recordings.
+
+## Built with
+
+- QNX
+- C
+- Python
+- Godot
+- QEMU
+
+## Codelab
+
+A fixed rate control loop with a safety veto on QNX. [`codelab/markdown/fixed-rate-loop-with-veto/fixed-rate-loop-with-veto.md`](../../codelab/markdown/fixed-rate-loop-with-veto/fixed-rate-loop-with-veto.md)
+
+## Video guide
+
+- 0:00 The QNX controller drives the chair through the door.
+- 0:12 Same shaky hand. Steadier path through the door.
+- 0:21 The guard stops the chair before the stairs.
+- 0:33 The clinician fits and approves the settings.
+- 0:57 Wobble cut by about a third. No falls.
+- 1:08 Every check passes on a fresh start.
