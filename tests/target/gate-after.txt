@@ -1,0 +1,10 @@
+Gate run with main c7f4722 and piece 3-J 95f555f.
+S0 PASS
+T1 PASS
+T2 PASS
+T3 PASS
+T4 FAIL (1)
+T5 PASS
+T6 PASS
+T7 PASS
+Exit status 1. The T4 doorway replay found no filter with fewer wall hits.
