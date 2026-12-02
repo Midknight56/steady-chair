@@ -25,7 +25,14 @@ make test
 
 ## Guest test
 
-The guest helper starts a fresh machine for each invocation and stops it on exit. Set the machine name to your assigned worker name with a numeric suffix. On this PC use the installed `qvm` command. A full pool retries every 30 seconds for up to one hour.
+The tests start QNX machines with `tools/qvm`, a copy kept inside this repo. It needs no root and no systemd, and it runs without KVM when KVM is missing (slower). Install its packages and point it at the quick start image:
+
+```bash
+sudo apt install qemu-system-x86 qemu-utils sshpass python3-pil
+export QVM_IMG="$HOME/qsti/qemu/output"   # the folder that holds ifs.bin and disk-qemu
+```
+
+Each test starts a fresh machine with its own disk overlay and stops it when the test ends. Set `CHAIR_GUEST_NAME` to choose the machine name. A full pool retries every 30 seconds for up to one hour.
 
 ```bash
 export CHAIR_GUEST_NAME=your-worker-1
@@ -35,7 +42,7 @@ bash scripts/gate.sh
 
 The gate runs S0 on its own fresh guest. It writes a table under `evidence/`. Its exit status is 1 while any planned test is red. S0 on its own exits 0 when the sample and brake checks pass.
 
-Without `qvm`, install `qemu-system-x86_64`, `sshpass`, OpenSSH and `ss`. Enable KVM and grant the current user access to it. Set `QNX_IMAGE_DIR` to the folder containing `ifs.bin` and the raw `disk-qemu` file. The helper boots a snapshot and uses SSH on local port 2222. It uses the stock guest login. Set `CHAIR_GUEST_PASSWORD` if the image password differs. For a manual boot use `bash scripts/run-qemu.sh "$QNX_IMAGE_DIR"`. Close that machine before running an automated test.
+To skip `tools/qvm`, set `CHAIR_GUEST_BACKEND=qemu`, install `qemu-system-x86_64`, `sshpass`, OpenSSH and `ss`, and enable KVM for the current user. Set `QNX_IMAGE_DIR` to the folder containing `ifs.bin` and the raw `disk-qemu` file. The helper boots a snapshot and uses SSH on local port 2222. It uses the stock guest login. Set `CHAIR_GUEST_PASSWORD` if the image password differs. For a manual boot use `bash scripts/run-qemu.sh "$QNX_IMAGE_DIR"`. Close that machine before running an automated test.
 
 ## Adding a package
 
