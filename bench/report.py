@@ -19,23 +19,9 @@ FIELDS = ("recording", "set", "samples", "filter", "shake_cut_pct", "step_delay_
           "path_error_mm", "wall_hits", "path_fingerprint")
 CREDIT = """# Steady Chair 0.1 filter bench
 
-Contains information from Effect of Deep Brain Stimulation on Parkinsonian Tremor,
-made available under the Open Data Commons Attribution License version 1.0.
-https://physionet.org/content/tremordb/view-license/1.0.0/
+Source data: PhysioNet tremordb 1.0.0, https://physionet.org/content/tremordb/1.0.0/
+Licence: https://physionet.org/content/tremordb/view-license/1.0.0/
 
-Beuter, A., Titcombe, M. S., & Glass, L. (2001). Effect of Deep Brain
-Stimulation on Parkinsonian Tremor (version 1.0.0). PhysioNet.
-https://doi.org/10.13026/C2D097
-
-Beuter, A., Titcombe, M. S., Richer, F., Gross, C., & Guehl, D. (2001).
-Effect of deep brain stimulation on amplitude and frequency characteristics of
-rest tremor in Parkinson's disease. Thalamus & Related Systems 1(3), 203 to 211.
-
-Pollard, T., Moody, B. E., Lehman, L., Gow, B., Fernandes, C., Xie, C.,
-Johnson, A., Mark, R. G., & Heldt, T. (2026). PhysioNet as a global platform
-for biomedical research. Nature Health. https://doi.org/10.1038/s44360-026-00096-z
-
-The catalogue is at https://physionet.org/content/tremordb/1.0.0/.
 The bench checks all 101 records against RECORDS and the published SHA256 list.
 The file descriptions give the length and 100 Hz sample rate for each record.
 Each file has one finger velocity per sample. The scale to steering travel is a bench choice.

@@ -24,11 +24,14 @@ def main():
     report = subprocess.check_output(["make", "-s", "bench-report"], text=True)
     check(HEADER in report, "expected all 101 recordings in a table with median and worst results")
     for item in (
-        "PhysioNet", "10.13026/C2D097", "Beuter", "Open Data Commons Attribution License",
+        "https://physionet.org/content/tremordb/1.0.0/",
         "https://physionet.org/content/tremordb/view-license/1.0.0/",
-        "10.1038/s44360-026-00096-z", "100 Hz", "seed 42", "doorway",
+        "100 Hz", "seed 42", "doorway",
     ):
         check(item in report, f"report must include {item}")
+    # Owner decision: source links only, no citation block or credit line.
+    for item in ("Contains information from", "Beuter, A.", "Pollard, T."):
+        check(item not in report, f"report must not carry a citation: {item}")
 
     reference = re.search(r"Reference end x ([0-9.]+) m, wall hits ([0-9]+)\.", report)
     check(reference and 3.4 < float(reference[1]) < 5.6 and int(reference[2]) == 0,
@@ -94,7 +97,7 @@ def main():
                 measured = tuple(float(value) for value in cell.split(" / "))
                 check(len(measured) == 2 and all(abs(a - b) <= 0.005001 for a, b in zip(measured, expected)),
                       f"{cohort}, {name}: incorrect median or worst for {key}")
-    print("PASS: all 101 catalogue recordings, 15 recorded subjects, 303 runs, credit and repeatable results")
+    print("PASS: all 101 catalogue recordings, 15 recorded subjects, 303 runs, source links and repeatable results")
 
 
 if __name__ == "__main__":

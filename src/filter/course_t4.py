@@ -65,10 +65,8 @@ def main():
         print(f"T4 ERROR doorway replay: {error}", file=sys.stderr)
         return 2
 
-    print("Beuter, Titcombe and Glass (2001). Effect of Deep Brain Stimulation on Parkinsonian Tremor.")
-    print("PhysioNet version 1.0.0. https://doi.org/10.13026/C2D097")
-    print("Open Data Commons Attribution License 1.0.")
-    print("https://physionet.org/content/tremordb/view-license/1.0.0/")
+    print("Source data: https://physionet.org/content/tremordb/1.0.0/")
+    print("Licence: https://physionet.org/content/tremordb/view-license/1.0.0/")
     print("Held out subjects 1, 5, 7, 9, 11, 13 and 15. All 43 recordings.")
     print(f"Seeds 0 to {SEEDS - 1} sample the doorway start offsets within 4 cm of centre.")
     print("Each recording is centred, scaled to 30% peak steering and interpolated to 200 Hz.")
