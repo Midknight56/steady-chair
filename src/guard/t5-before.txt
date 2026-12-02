@@ -1,0 +1,51 @@
+T5 guard off: 5000 stair falls, 5000 kerb falls in 10000 approaches
+T5 guard on: 5000 stair falls, 5000 kerb falls, 0 stops held in 10000 approaches
+src/guard/t5.c:197: on.falls[course] == 0
+src/guard/t5.c:199: on.slowed[course] == TRIALS / 2
+src/guard/t5.c:200: on.held[course] == TRIALS / 2
+src/guard/t5.c:197: on.falls[course] == 0
+src/guard/t5.c:199: on.slowed[course] == TRIALS / 2
+src/guard/t5.c:200: on.held[course] == TRIALS / 2
+state read failed got 0/0, expected 2/2
+src/guard/t5.c:97: actual.level == level && actual.reason == reason
+no sensor tick got 0/0, expected 2/2
+src/guard/t5.c:97: actual.level == level && actual.reason == reason
+age limit got 0/0, expected 2/2
+src/guard/t5.c:97: actual.level == level && actual.reason == reason
+tick without new world time got 0/0, expected 2/2
+src/guard/t5.c:97: actual.level == level && actual.reason == reason
+world time changed on duplicate tick got 0/0, expected 2/2
+src/guard/t5.c:97: actual.level == level && actual.reason == reason
+replayed tick got 0/0, expected 2/2
+src/guard/t5.c:97: actual.level == level && actual.reason == reason
+lost sensor tick got 0/0, expected 2/2
+src/guard/t5.c:97: actual.level == level && actual.reason == reason
+uphill tilt got 0/0, expected 2/4
+src/guard/t5.c:97: actual.level == level && actual.reason == reason
+downhill tilt got 0/0, expected 2/4
+src/guard/t5.c:97: actual.level == level && actual.reason == reason
+left tilt got 0/0, expected 2/4
+src/guard/t5.c:97: actual.level == level && actual.reason == reason
+right tilt got 0/0, expected 2/4
+src/guard/t5.c:97: actual.level == level && actual.reason == reason
+left clearance calls for slow got 0/0, expected 1/3
+src/guard/t5.c:97: actual.level == level && actual.reason == reason
+applied speed lengthens stop distance got 0/0, expected 2/3
+src/guard/t5.c:97: actual.level == level && actual.reason == reason
+wheel speed magnitude lengthens stop distance got 0/0, expected 2/3
+src/guard/t5.c:97: actual.level == level && actual.reason == reason
+near right corner holds stop at rest got 0/0, expected 2/3
+src/guard/t5.c:97: actual.level == level && actual.reason == reason
+duplicate tick cannot clear a stop got 0/0, expected 2/3
+src/guard/t5.c:97: actual.level == level && actual.reason == reason
+invalid left range got 0/0, expected 2/2
+src/guard/t5.c:97: actual.level == level && actual.reason == reason
+invalid right range got 0/0, expected 2/2
+src/guard/t5.c:97: actual.level == level && actual.reason == reason
+invalid tilt got 0/0, expected 2/2
+src/guard/t5.c:97: actual.level == level && actual.reason == reason
+invalid wheel speed got 0/0, expected 2/2
+src/guard/t5.c:97: actual.level == level && actual.reason == reason
+invalid applied speed got 0/0, expected 2/2
+src/guard/t5.c:97: actual.level == level && actual.reason == reason
+36 checks, 27 failures
