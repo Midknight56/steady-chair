@@ -49,7 +49,7 @@ The gate starts a fresh QNX test machine for each test, stops it after, and writ
 - The tremor recordings are finger motion at rest. Their scale to joystick travel is our choice, written in the bench report.
 - The filters cut wobble. They do not cut wall hits in any useful way: at 815 mm, 4,396 hits with no filter, 4,410 low pass, 4,377 adaptive.
 - When the input process dies, the drive reports that the filter link was lost, because it watches one link. The chair still brakes.
-- A sensor reading older than 50 ms stops the chair. On a busy test machine a pause of up to 68.1 ms was seen, so the chair can stop with no hazard in front of it. It never rolls on old data.
+- A sensor reading older than 50 ms stops the chair. On a busy test machine a longer pause was seen, so the chair can stop with no hazard in front of it. It never rolls on old data.
 
 Source data: [PhysioNet tremordb 1.0.0](https://physionet.org/content/tremordb/1.0.0/) · [Licence](https://physionet.org/content/tremordb/view-license/1.0.0/)
 
