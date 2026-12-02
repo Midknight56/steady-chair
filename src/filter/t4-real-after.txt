@@ -1,0 +1,28 @@
+T4 PASS sequence, stale input, cadence and command lifetime
+T4 preset 4 to 8 Hz, gain 0.80
+T4 PASS adaptive default and bench tuning
+Beuter, Titcombe and Glass (2001). Effect of Deep Brain Stimulation on Parkinsonian Tremor.
+PhysioNet version 1.0.0. https://doi.org/10.13026/C2D097
+Open Data Commons Attribution License 1.0.
+https://physionet.org/content/tremordb/view-license/1.0.0/
+Held out subjects 1, 5, 7, 9, 11, 13 and 15. All 43 recordings.
+Seeds 0 to 63 sample the doorway start offsets within 4 cm of centre.
+Each recording is centred, scaled to 30% peak steering and interpolated to 200 Hz.
+Forward input is 0.65 from 2 to 9 seconds.
+A doorway pass means the whole chair clears the divider.
+
+| Filter | Wall hits | Doorway passes | Runs |
+| --- | ---: | ---: | ---: |
+| None | 0 | 2752 | 2752 |
+| Fixed low pass | 0 | 2752 | 2752 |
+| Adaptive Fourier | 0 | 2752 | 2752 |
+T4 FAIL doorway rule. No filter had fewer wall hits than none.
+Waiting for a guest slot
+Waiting for a guest slot
+T4 PASS sequence, stale input, cadence and command lifetime
+T4 preset 4 to 8 Hz, gain 0.80
+T4 PASS adaptive default and bench tuning
+T4 PASS filter account opens drive and is refused guard
+S0 PASS single sample retains drive values and expires
+T4 PASS UDP gamepad, duplicate rejection and stale brake
+T4 PASS recorded drive and end of input brake
