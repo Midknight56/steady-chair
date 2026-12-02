@@ -1,0 +1,1 @@
+PASS: world link rejects a gap, repeats the same reply and records the live sensors.
