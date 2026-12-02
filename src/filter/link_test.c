@@ -36,7 +36,14 @@ static chair_state_t state(int fd)
 static void observe(int fd, uint32_t seq, int braked, int single)
 {
     chair_state_t current = {0};
-    for (unsigned i = 0; i < 400; ++i) {
+    /* Wait by the clock, not by a loop count: on a busy machine each poll can take far
+     * longer than 2 ms, and the replay or the input process may start late. */
+    struct timespec start, now;
+    clock_gettime(CLOCK_MONOTONIC, &start);
+    for (;;) {
+        clock_gettime(CLOCK_MONOTONIC, &now);
+        if ((now.tv_sec - start.tv_sec) * 1000L + (now.tv_nsec - start.tv_nsec) / 1000000L > 10000L)
+            break;
         current = state(fd);
         if (current.applied.seq == seq && current.braked == (unsigned)braked) {
             if (single) {
@@ -61,7 +68,9 @@ static void observe(int fd, uint32_t seq, int braked, int single)
             }
             return;
         }
-        pause_ms(2);
+        if (!braked && current.applied.seq == seq && current.braked)
+            require(0, "missed the moving window: the drive already braked on this command");
+        pause_ms(1);
     }
     fprintf(stderr, "drive state seq=%u braked=%u reason=%u\n",
             current.applied.seq, current.braked, current.reason);
