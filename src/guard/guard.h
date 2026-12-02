@@ -5,7 +5,7 @@
 
 #include <stdbool.h>
 
-#define CHAIR_GUARD_DEVICE "/dev/chair/guard"
+#include "../drive/guard_device.h" /* CHAIR_GUARD_DEVICE, CHAIR_GUARD_TIMEOUT_MS */
 #define CHAIR_GUARD_SENSOR_AGE_NS UINT64_C(50000000)
 
 typedef struct {
