@@ -1,0 +1,5 @@
+Waiting for a guest slot
+T6 access PASS: filter account opens drive and is refused guard
+world tick=2 seq=37 wheel=0.500
+world tick=101 seq=37 wheel=0.000
+S0 PASS: one sample reached the world and the drive braked on expiry
