@@ -36,7 +36,9 @@ def qvm(*args):
 def require_guest(*args):
     result = qvm(*args)
     if result.returncode:
-        note = result.stderr.strip() if args[0] != "up" else ""
+        # Print qvm's own last line (the pool cap, the memory guard or a boot timeout), for every operation.
+        lines = (result.stderr or result.stdout or "").strip().splitlines()
+        note = lines[-1] if lines else ""
         raise RuntimeError(f"Capture guest operation {args[0]} exited {result.returncode}. {note}".rstrip())
     return result.stdout
 

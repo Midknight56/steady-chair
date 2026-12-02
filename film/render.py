@@ -123,7 +123,7 @@ def map_panel(draw, origin, path, color, label, wobble=None, gain=1):
     px, py = points[-1]
     chair(draw, px, py, path[-1][2], color, scale)
     if wobble:
-        word(draw, x + width - 22, y + 19, f"{wobble} mm", 30, color, True, anchor="rt")
+        word(draw, x + width - 22, y + 19, f"{wobble} mm wobble", 24, color, True, anchor="rt")
         word(draw, door_x + 16, y + height - 52, "Sideways motion magnified", 16, SOFT)
 
 
