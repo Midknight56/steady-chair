@@ -1,4 +1,5 @@
 #include "chair_msgs.h"
+#include "guard_device.h"
 #include <arpa/inet.h>
 #include <errno.h>
 #include <fcntl.h>
@@ -12,19 +13,29 @@
 #include <time.h>
 #include <unistd.h>
 
-/* One dispatch thread owns the device, sensor socket and expiry pulse. */
-static chair_state_t state = {.braked = 1, .reason = CHAIR_REASON_FILTER_LOST};
+/* One dispatch thread owns both devices, the sensor socket and the timers. */
+#define NS_PER_SEC UINT64_C(1000000000)
+#define NS_PER_MS UINT64_C(1000000)
+
+static chair_state_t state = {
+    .veto = {.level = CHAIR_VETO_STOP, .reason = CHAIR_REASON_STALE_SENSORS},
+    .braked = 1,
+    .reason = CHAIR_REASON_STALE_SENSORS,
+};
+static iofunc_attr_t guard_attr;
 static chair_step_t step;
 static chair_drive_t wanted;
 static timer_t expiry_timer;
+static timer_t guard_timer;
 static uint64_t expiry_ns;
+static uint64_t guard_expiry_ns;
 static int world_fd;
 
 static uint64_t now_ns(void)
 {
     struct timespec now;
     clock_gettime(CLOCK_MONOTONIC, &now);
-    return (uint64_t)now.tv_sec * 1000000000 + now.tv_nsec;
+    return (uint64_t)now.tv_sec * NS_PER_SEC + now.tv_nsec;
 }
 
 static int send_step(void)
@@ -38,11 +49,13 @@ static int send_step(void)
     return 0;
 }
 
-static void update_applied(void)
+static int update_applied(void)
 {
+    chair_drive_t previous = state.applied;
     state.braked = expiry_ns == 0 || state.veto.level == CHAIR_VETO_STOP;
     state.reason = CHAIR_REASON_NONE;
-    if (expiry_ns == 0) state.reason = CHAIR_REASON_FILTER_LOST;
+    if (state.veto.level == CHAIR_VETO_STOP) state.reason = state.veto.reason;
+    else if (expiry_ns == 0) state.reason = CHAIR_REASON_FILTER_LOST;
     else if (state.veto.level != CHAIR_VETO_NONE) state.reason = state.veto.reason;
 
     state.applied = wanted;
@@ -52,19 +65,32 @@ static void update_applied(void)
         state.applied.speed_mps *= 0.5f;
         state.applied.turn_radps *= 0.5f;
     }
+    return previous.speed_mps != state.applied.speed_mps ||
+           previous.turn_radps != state.applied.turn_radps ||
+           previous.valid_ms != state.applied.valid_ms;
 }
 
-static void brake(void)
+static void send_brake(void)
 {
-    expiry_ns = 0;
-    update_applied();
     int err = send_step();
     if (err) fprintf(stderr, "send brake: %s\n", strerror(err));
 }
 
+static void mark_guard_lost(void)
+{
+    guard_expiry_ns = 0;
+    state.veto = (chair_veto_t){.level = CHAIR_VETO_STOP, .reason = CHAIR_REASON_STALE_SENSORS};
+}
+
 static void check_expiry(void)
 {
-    if (expiry_ns && now_ns() >= expiry_ns) brake();
+    uint64_t now = now_ns();
+    int drive_expired = expiry_ns && now >= expiry_ns;
+    int guard_expired = guard_expiry_ns && now >= guard_expiry_ns;
+    if (!drive_expired && !guard_expired) return;
+    if (drive_expired) expiry_ns = 0;
+    if (guard_expired) mark_guard_lost();
+    if (update_applied() || drive_expired) send_brake();
 }
 
 static int on_expiry(message_context_t *ctp, int code, unsigned flags, void *handle)
@@ -92,8 +118,19 @@ static int on_sensors(select_context_t *ctp, int fd, unsigned flags, void *handl
 static int send_applied(void)
 {
     int err = send_step();
-    if (err) brake();
+    if (err) {
+        expiry_ns = 0;
+        update_applied();
+        send_brake();
+    }
     return err;
+}
+
+static int arm_expiry(timer_t timer, uint64_t deadline)
+{
+    struct itimerspec time = {.it_value = {.tv_sec = deadline / NS_PER_SEC,
+                                           .tv_nsec = deadline % NS_PER_SEC}};
+    return timer_settime(timer, TIMER_ABSTIME, &time, NULL) < 0 ? errno : 0;
 }
 
 static int apply_drive(const chair_drive_t *command)
@@ -102,10 +139,9 @@ static int apply_drive(const chair_drive_t *command)
         !isfinite(command->speed_mps) || !isfinite(command->turn_radps)) return EINVAL;
     if (state.sensors.seq != step.tick) return EBUSY;
     uint64_t received = now_ns();
-    uint64_t deadline = received + (uint64_t)command->valid_ms * 1000000;
-    struct itimerspec timer = {.it_value = {.tv_sec = deadline / 1000000000,
-                                            .tv_nsec = deadline % 1000000000}};
-    if (timer_settime(expiry_timer, TIMER_ABSTIME, &timer, NULL) < 0) return errno;
+    uint64_t deadline = received + command->valid_ms * NS_PER_MS;
+    int err = arm_expiry(expiry_timer, deadline);
+    if (err) return err;
     state.received_ns = received;
     expiry_ns = deadline;
     wanted = *command;
@@ -117,14 +153,32 @@ static int apply_veto(const chair_veto_t *veto)
 {
     if (veto->level > CHAIR_VETO_STOP || veto->reason > CHAIR_REASON_OPERATOR_STOP)
         return EINVAL;
-    check_expiry();
-    chair_drive_t previous = state.applied;
+    uint64_t deadline = now_ns() + CHAIR_GUARD_TIMEOUT_MS * NS_PER_MS;
+    int err = arm_expiry(guard_timer, deadline);
+    if (err) {
+        mark_guard_lost();
+        if (update_applied()) send_brake();
+        return err;
+    }
+    guard_expiry_ns = deadline;
     state.veto = *veto;
-    update_applied();
-    if (previous.speed_mps == state.applied.speed_mps &&
-        previous.turn_radps == state.applied.turn_radps &&
-        previous.valid_ms == state.applied.valid_ms) return 0;
-    return send_applied();
+    return update_applied() ? send_applied() : 0;
+}
+
+static int open_device(resmgr_context_t *ctp, io_open_t *msg, iofunc_attr_t *attr, void *extra)
+{
+    if (attr == &guard_attr && attr->count) return EBUSY;
+    return iofunc_open_default(ctp, msg, attr, extra);
+}
+
+static int close_device(resmgr_context_t *ctp, void *reserved, iofunc_ocb_t *ocb)
+{
+    if (ocb->attr == &guard_attr) {
+        check_expiry();
+        mark_guard_lost();
+        if (update_applied()) send_brake();
+    }
+    return iofunc_close_ocb_default(ctp, reserved, ocb);
 }
 
 static int device_control(resmgr_context_t *ctp, io_devctl_t *msg, iofunc_ocb_t *ocb)
@@ -133,6 +187,9 @@ static int device_control(resmgr_context_t *ctp, io_devctl_t *msg, iofunc_ocb_t 
     if (code != CHAIR_DCMD_STATE && code != CHAIR_DCMD_DRIVE && code != CHAIR_DCMD_VETO)
         return iofunc_devctl_default(ctp, msg, ocb);
     check_expiry();
+    int on_guard = ocb->attr == &guard_attr;
+    if ((code == CHAIR_DCMD_DRIVE && on_guard) || (code == CHAIR_DCMD_VETO && !on_guard))
+        return EPERM;
     if (code == CHAIR_DCMD_STATE) {
         if (!(ocb->ioflag & _IO_FLAG_RD)) return EBADF;
         if (msg->i.nbytes != sizeof(state)) return EINVAL;
@@ -175,10 +232,14 @@ int main(int argc, char **argv)
     resmgr_connect_funcs_t connect_funcs;
     resmgr_io_funcs_t io;
     iofunc_func_init(_RESMGR_CONNECT_NFUNCS, &connect_funcs, _RESMGR_IO_NFUNCS, &io);
+    connect_funcs.open = open_device;
     io.devctl = device_control;
-    iofunc_attr_t attr;
-    iofunc_attr_init(&attr, S_IFCHR | 0660, NULL, NULL);
-    if (resmgr_attach(dp, NULL, CHAIR_DEVICE, _FTYPE_ANY, 0, &connect_funcs, &io, &attr) < 0 ||
+    io.close_ocb = close_device;
+    iofunc_attr_t drive_attr;
+    iofunc_attr_init(&drive_attr, S_IFCHR | 0660, NULL, NULL);
+    iofunc_attr_init(&guard_attr, S_IFCHR | 0600, NULL, NULL);
+    if (resmgr_attach(dp, NULL, CHAIR_DEVICE, _FTYPE_ANY, 0, &connect_funcs, &io, &drive_attr) < 0 ||
+        resmgr_attach(dp, NULL, CHAIR_GUARD_DEVICE, _FTYPE_ANY, 0, &connect_funcs, &io, &guard_attr) < 0 ||
         select_attach(dp, NULL, world_fd, SELECT_FLAG_READ, on_sensors, NULL) < 0) {
         perror("attach drive"); return 1;
     }
@@ -187,7 +248,8 @@ int main(int argc, char **argv)
     if (code < 0 || coid < 0) { perror("attach expiry"); return 1; }
     struct sigevent event;
     SIGEV_PULSE_INIT(&event, coid, SIGEV_PULSE_PRIO_INHERIT, code, 0);
-    if (timer_create(CLOCK_MONOTONIC, &event, &expiry_timer) < 0) {
+    if (timer_create(CLOCK_MONOTONIC, &event, &expiry_timer) < 0 ||
+        timer_create(CLOCK_MONOTONIC, &event, &guard_timer) < 0) {
         perror("expiry timer"); return 1;
     }
     dispatch_context_t *ctx = dispatch_context_alloc(dp);

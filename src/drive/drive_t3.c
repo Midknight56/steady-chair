@@ -1,4 +1,5 @@
 #include "chair_msgs.h"
+#include "guard_device.h"
 #include <arpa/inet.h>
 #include <errno.h>
 #include <fcntl.h>
@@ -12,8 +13,10 @@
 
 #define NS_PER_MS UINT64_C(1000000)
 enum { FIRST_MS = 300, RENEWED_MS = 700, TOLERANCE_MS = 100 };
+enum { GUARD_TEST_MS = 100, GUARD_RENEW_MS = 20 };
 
 static int device;
+static int guard;
 static int world;
 static uint32_t tick;
 static struct sockaddr_in peer;
@@ -52,7 +55,7 @@ static void send_drive(chair_drive_t cmd)
 static void send_veto(uint32_t level, uint32_t reason)
 {
     chair_veto_t veto = {.level = level, .reason = reason};
-    int err = devctl(device, CHAIR_DCMD_VETO, &veto, sizeof(veto), NULL);
+    int err = devctl(guard, CHAIR_DCMD_VETO, &veto, sizeof(veto), NULL);
     if (err) fprintf(stderr, "VETO level %u returned %d\n", level, err);
     CHECK(err == 0);
 }
@@ -104,8 +107,81 @@ static void expect_expiry(chair_drive_t zero, uint64_t received_ns, unsigned lif
     CHECK(last_packet_ns >= deadline && last_packet_ns <= latest);
 }
 
-int main(void)
+static void renew_until_drive_expiry(uint64_t received, unsigned life,
+                                     uint32_t level, uint32_t reason)
 {
+    /* Leave the drive expiry to its timer while keeping the guard current. */
+    uint64_t cutoff = received + (life - 35) * NS_PER_MS;
+    while (now_ns() < cutoff) {
+        send_veto(level, reason);
+        pause_ms(GUARD_RENEW_MS);
+    }
+}
+
+static void test_guard_loss(void)
+{
+    const chair_drive_t moving = {.seq = 13, .speed_mps = 0.75f, .turn_radps = -0.5f,
+                                  .valid_ms = RENEWED_MS};
+    const chair_drive_t zero = {.seq = 13};
+    send_drive(moving);
+    expect_step(moving, TOLERANCE_MS, 1);
+    uint64_t received = read_state().received_ns;
+    send_veto(CHAIR_VETO_NONE, CHAIR_REASON_NONE);
+    pause_ms(60);
+    uint64_t renewal = now_ns();
+    send_veto(CHAIR_VETO_NONE, CHAIR_REASON_NONE);
+    expect_expiry(zero, renewal, GUARD_TEST_MS);
+    expect_state(&zero, 1, CHAIR_REASON_STALE_SENSORS,
+                 CHAIR_VETO_STOP, CHAIR_REASON_STALE_SENSORS, received);
+    renewal = now_ns();
+    send_veto(CHAIR_VETO_NONE, CHAIR_REASON_NONE);
+    expect_step(moving, TOLERANCE_MS, 1);
+    expect_state(&moving, 0, CHAIR_REASON_NONE, CHAIR_VETO_NONE, CHAIR_REASON_NONE, received);
+    puts("T3 PASS: guard renewal extends its deadline, silence brakes, and a fresh veto restores motion");
+
+    int duplicate = dup(guard);
+    CHECK(duplicate >= 0 && close(guard) == 0);
+    guard = duplicate;
+    CHECK(open(CHAIR_GUARD_DEVICE, O_WRONLY) == -1 && errno == EBUSY);
+    expect_state(&moving, 0, CHAIR_REASON_NONE, CHAIR_VETO_NONE, CHAIR_REASON_NONE, received);
+    CHECK(close(guard) == 0);
+    expect_step(zero, TOLERANCE_MS, 1);
+    CHECK(last_packet_ns < renewal + GUARD_TEST_MS * NS_PER_MS);
+    expect_state(&zero, 1, CHAIR_REASON_STALE_SENSORS,
+                 CHAIR_VETO_STOP, CHAIR_REASON_STALE_SENSORS, received);
+
+    guard = open(CHAIR_GUARD_DEVICE, O_WRONLY);
+    CHECK(guard >= 0);
+    expect_state(&zero, 1, CHAIR_REASON_STALE_SENSORS,
+                 CHAIR_VETO_STOP, CHAIR_REASON_STALE_SENSORS, received);
+    send_veto(CHAIR_VETO_NONE, CHAIR_REASON_NONE);
+    expect_step(moving, TOLERANCE_MS, 1);
+    expect_state(&moving, 0, CHAIR_REASON_NONE, CHAIR_VETO_NONE, CHAIR_REASON_NONE, received);
+    puts("T3 PASS: final guard close brakes and reopening needs a fresh veto");
+}
+
+static void s0_guard(void)
+{
+    for (int retry = 0; retry < 1000; ++retry) {
+        guard = open(CHAIR_GUARD_DEVICE, O_WRONLY);
+        if (guard >= 0) break;
+        CHECK(errno == ENOENT);
+        pause_ms(10);
+    }
+    CHECK(guard >= 0);
+    send_veto(CHAIR_VETO_NONE, CHAIR_REASON_NONE);
+    puts("guard ready");
+    fflush(stdout);
+    for (;;) {
+        pause_ms(GUARD_RENEW_MS);
+        send_veto(CHAIR_VETO_NONE, CHAIR_REASON_NONE);
+    }
+}
+
+int main(int argc, char **argv)
+{
+    if (argc == 2 && strcmp(argv[1], "s0-guard") == 0) s0_guard();
+    CHECK(argc == 1);
     struct sockaddr_in addr = {.sin_family = AF_INET, .sin_port = htons(CHAIR_WORLD_PORT),
                                .sin_addr.s_addr = htonl(INADDR_LOOPBACK)};
     world = socket(AF_INET, SOCK_DGRAM, 0);
@@ -115,6 +191,25 @@ int main(void)
 
     const chair_drive_t first = {.seq = 10, .speed_mps = 0.75f, .turn_radps = -0.5f,
                                  .valid_ms = FIRST_MS};
+    const chair_drive_t idle = {0};
+    expect_state(&idle, 1, CHAIR_REASON_STALE_SENSORS,
+                 CHAIR_VETO_STOP, CHAIR_REASON_STALE_SENSORS, 0);
+    chair_drive_t before_guard = first;
+    before_guard.seq = 9;
+    const chair_drive_t before_guard_zero = {.seq = 9};
+    send_drive(before_guard);
+    expect_step(before_guard_zero, TOLERANCE_MS, 1);
+    uint64_t before_guard_received = read_state().received_ns;
+    guard = open(CHAIR_GUARD_DEVICE, O_RDWR);
+    CHECK(guard >= 0);
+    CHECK(open(CHAIR_GUARD_DEVICE, O_WRONLY) == -1 && errno == EBUSY);
+    chair_drive_t misplaced = first;
+    CHECK(devctl(guard, CHAIR_DCMD_DRIVE, &misplaced, sizeof(misplaced), NULL) == EPERM);
+    expect_state(&before_guard_zero, 1, CHAIR_REASON_STALE_SENSORS,
+                 CHAIR_VETO_STOP, CHAIR_REASON_STALE_SENSORS, before_guard_received);
+    send_veto(CHAIR_VETO_NONE, CHAIR_REASON_NONE);
+    expect_step(before_guard, TOLERANCE_MS, 1);
+    puts("T3 PASS: startup blocks motion until the first guard veto");
     send_drive(first);
     expect_step(first, TOLERANCE_MS, 1);
     uint64_t received = read_state().received_ns;
@@ -145,6 +240,16 @@ int main(void)
     expect_step(renewed_zero, TOLERANCE_MS, 1);
     expect_state(&renewed_zero, 1, CHAIR_REASON_TILT,
                  CHAIR_VETO_STOP, CHAIR_REASON_TILT, renewed_at);
+    chair_veto_t clear = {.level = CHAIR_VETO_NONE, .reason = CHAIR_REASON_NONE};
+    int clear_status = devctl(device, CHAIR_DCMD_VETO, &clear, sizeof(clear), NULL);
+    chair_state_t after_clear = read_state();
+    if (clear_status != EPERM || !after_clear.braked)
+        fprintf(stderr, "Drive veto returned %d (expected EPERM %d), braked=%u (expected 1)\n",
+                clear_status, EPERM, after_clear.braked);
+    CHECK(clear_status == EPERM && after_clear.braked);
+    expect_state(&renewed_zero, 1, CHAIR_REASON_TILT,
+                 CHAIR_VETO_STOP, CHAIR_REASON_TILT, renewed_at);
+    puts("T3 PASS: guard has one open, and each device refuses the other device's command");
     send_veto(CHAIR_VETO_NONE, CHAIR_REASON_NONE);
     expect_step(renewed, TOLERANCE_MS, 0);
     expect_state(&renewed, 0, CHAIR_REASON_NONE, CHAIR_VETO_NONE, CHAIR_REASON_NONE, renewed_at);
@@ -154,19 +259,28 @@ int main(void)
     CHECK(close(device) == 0);
     device = open(CHAIR_DEVICE, O_RDONLY);
     CHECK(device >= 0);
+    CHECK(devctl(device, CHAIR_DCMD_DRIVE, &busy, sizeof(busy), NULL) == EBADF);
+    renew_until_drive_expiry(renewed_at, RENEWED_MS, CHAIR_VETO_NONE, CHAIR_REASON_NONE);
     expect_expiry(renewed_zero, renewed_at, RENEWED_MS);
     expect_state(&renewed_zero, 1, CHAIR_REASON_FILTER_LOST,
                  CHAIR_VETO_NONE, CHAIR_REASON_NONE, renewed_at);
+    CHECK(close(guard) == 0);
+    guard = open(CHAIR_GUARD_DEVICE, O_RDONLY);
+    CHECK(guard >= 0);
     chair_veto_t bad = {.level = CHAIR_VETO_STOP, .reason = CHAIR_REASON_OPERATOR_STOP};
-    CHECK(devctl(device, CHAIR_DCMD_VETO, &bad, sizeof(bad), NULL) == EBADF);
+    CHECK(devctl(guard, CHAIR_DCMD_VETO, &bad, sizeof(bad), NULL) == EBADF);
+    CHECK(close(guard) == 0);
+    guard = open(CHAIR_GUARD_DEVICE, O_RDWR);
+    CHECK(guard >= 0);
     CHECK(close(device) == 0);
     device = open(CHAIR_DEVICE, O_RDWR);
     CHECK(device >= 0);
     bad.level = CHAIR_VETO_STOP + 1;
-    CHECK(devctl(device, CHAIR_DCMD_VETO, &bad, sizeof(bad), NULL) == EINVAL);
+    CHECK(devctl(guard, CHAIR_DCMD_VETO, &bad, sizeof(bad), NULL) == EINVAL);
     bad.level = CHAIR_VETO_STOP;
     bad.reason = CHAIR_REASON_OPERATOR_STOP + 1;
-    CHECK(devctl(device, CHAIR_DCMD_VETO, &bad, sizeof(bad), NULL) == EINVAL);
+    CHECK(devctl(guard, CHAIR_DCMD_VETO, &bad, sizeof(bad), NULL) == EINVAL);
+    send_veto(CHAIR_VETO_NONE, CHAIR_REASON_NONE);
     puts("T3 PASS: slow and stop restrict both axes, and release preserves the request");
     puts("T3 PASS: renewed command expires within 100 ms of its deadline despite no reply or sender");
 
@@ -178,6 +292,7 @@ int main(void)
     received = read_state().received_ns;
     send_veto(CHAIR_VETO_STOP, CHAIR_REASON_OPERATOR_STOP);
     expect_step(stopped_zero, TOLERANCE_MS, 1);
+    renew_until_drive_expiry(received, FIRST_MS, CHAIR_VETO_STOP, CHAIR_REASON_OPERATOR_STOP);
     expect_expiry(stopped_zero, received, FIRST_MS);
     send_veto(CHAIR_VETO_NONE, CHAIR_REASON_NONE);
     expect_state(&stopped_zero, 1, CHAIR_REASON_FILTER_LOST,
@@ -185,5 +300,7 @@ int main(void)
     struct pollfd ready = {.fd = world, .events = POLLIN};
     CHECK(poll(&ready, 1, TOLERANCE_MS) == 0);
     puts("T3 PASS: stop works without a world reply, and release cannot revive an expired command");
+    send_veto(CHAIR_VETO_NONE, CHAIR_REASON_NONE);
+    test_guard_loss();
     return 0;
 }
