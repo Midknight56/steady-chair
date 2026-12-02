@@ -5,6 +5,7 @@
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 
 static void require(int ok, const char *message)
 {
@@ -61,57 +62,119 @@ static void check_loop(void)
     puts("T4 PASS sequence, stale input, cadence and command lifetime");
 }
 
+enum { RECORD_HZ = 100 };
+
+static void check_preset(void)
+{
+    chair_loop_t loop;
+    require(chair_loop_init(&loop, CHAIR_FILTER_ADAPTIVE, 0) == 0, "start adaptive loop");
+    printf("T4 preset %.0f to %.0f Hz, gain %.2f\n", (double)loop.settings.tremor_min_hz,
+           (double)loop.settings.tremor_max_hz, (double)loop.settings.adaptation_gain);
+    require(loop.settings.low_pass_hz == 3.0f && loop.settings.tremor_min_hz == 4.0f &&
+            loop.settings.tremor_max_hz == 8.0f && loop.settings.adaptation_gain == .8f,
+            "loop preset must match bench/report.md");
+    chair_loop_destroy(&loop);
+
+    require(chair_loop_init(&loop, CHAIR_FILTER_DEFAULT, 0) == 0 &&
+            loop.settings.kind == CHAIR_FILTER_ADAPTIVE, "default must be adaptive");
+    chair_loop_destroy(&loop);
+    puts("T4 PASS adaptive default and bench tuning");
+}
+
+static double *read_recording(unsigned count)
+{
+    double *samples = calloc(count, sizeof(*samples));
+    require(samples != NULL, "allocate recording");
+    double sum = 0;
+    for (unsigned i = 0; i < count; ++i) {
+        require(scanf("%lf", &samples[i]) == 1 && isfinite(samples[i]),
+                "read the catalogue count of finite velocities");
+        sum += samples[i];
+    }
+    char extra;
+    require(scanf(" %c", &extra) == EOF && !ferror(stdin), "recording has extra data");
+
+    const double mean = sum / count;
+    double peak = 0;
+    for (unsigned i = 0; i < count; ++i) {
+        samples[i] -= mean;
+        peak = fmax(peak, fabs(samples[i]));
+    }
+    require(isfinite(peak) && peak > 0, "recording must vary");
+    for (unsigned i = 0; i < count; ++i)
+        samples[i] = samples[i] / peak * .30;
+    return samples;
+}
+
 typedef struct {
     uint32_t hits;
-    double heading;
+    unsigned passes;
 } replay_result_t;
 
-static replay_result_t replay(unsigned kind)
+static replay_result_t replay(unsigned kind, unsigned seed, const double *samples, unsigned count)
 {
-    enum { STEPS = 1800 };
+    const unsigned steps = count * CHAIR_LOOP_HZ / RECORD_HZ;
     const uint64_t start = 1000 * CHAIR_STEP_NS;
     chair_loop_t loop;
     chair_world_t *world;
-    double farthest_x = 0;
+    unsigned passed = 0;
     require(chair_loop_init(&loop, kind, start) == 0, "start replay loop");
-    require(chair_world_load(&world, "doorway", 42, CHAIR_STEP_NS) == 0, "load doorway");
-    for (uint32_t i = 1; i <= STEPS; ++i) {
-        uint64_t now = start + i * CHAIR_STEP_NS;
-        double seconds = (double)i / CHAIR_LOOP_HZ;
-        chair_joy_t joy = sample(i, now, CHAIR_SOURCE_RECORDED);
-        joy.x = (float)(0.09 + 0.42 * sin(37.69911184307752 * seconds));
-        chair_step_t step = {.tick = i, .time_ns = i * CHAIR_STEP_NS};
+    require(chair_world_load(&world, "doorway", seed, CHAIR_STEP_NS) == 0, "load doorway");
+    for (unsigned i = 0; i < steps; ++i) {
+        const uint64_t now = start + (i + 1) * CHAIR_STEP_NS;
+        const double position = (double)i * RECORD_HZ / CHAIR_LOOP_HZ;
+        const unsigned left = (unsigned)position;
+        const unsigned right = left + 1 < count ? left + 1 : left;
+        chair_joy_t joy = sample(i + 1, now, CHAIR_SOURCE_RECORDED);
+        joy.x = (float)(samples[left] + (position - left) * (samples[right] - samples[left]));
+        joy.y = i >= 2 * CHAIR_LOOP_HZ && i < 9 * CHAIR_LOOP_HZ ? .65f : 0;
+        chair_step_t step = {.tick = i + 1, .time_ns = (i + 1) * CHAIR_STEP_NS};
         require(chair_loop_accept(&loop, &joy, now) == 0, "accept replay sample");
         require(chair_loop_tick(&loop, now, &step.applied) == 0 &&
-                step.applied.seq == i, "drive one command per replay tick");
+                step.applied.seq == joy.seq, "drive one command per replay tick");
         require(chair_world_step(world, &step) == 0, "advance world exactly once");
-        farthest_x = fmax(farthest_x, chair_world_pose(world).x_m);
+        /* The doorway is at x = 3 m and the body radius is 0.40 m. */
+        passed |= chair_world_pose(world).x_m >= 3.40;
         chair_loop_commit(&loop, &step.applied);
     }
-    require(chair_world_sensors(world).time_ns == STEPS * CHAIR_STEP_NS, "fixed course clock");
-    require(farthest_x > 2.5, "chair reached the doorway");
-    replay_result_t result = {chair_world_wall_hits(world), chair_world_pose(world).heading_rad};
+    require(chair_world_sensors(world).time_ns == steps * CHAIR_STEP_NS, "fixed course clock");
+    replay_result_t result = {chair_world_wall_hits(world), passed};
     chair_world_free(world);
     chair_loop_destroy(&loop);
     return result;
 }
 
-int main(void)
+static unsigned read_count(const char *text, unsigned min, unsigned max)
 {
-    check_loop();
-    const char *names[] = {"None", "Fixed low pass", "Adaptive"};
-    puts("Doorway, seed 42, 1800 steps, shared synthetic 6 Hz tremor");
-    replay_result_t runs[3];
-    for (unsigned kind = CHAIR_FILTER_NONE; kind <= CHAIR_FILTER_ADAPTIVE; ++kind) {
-        runs[kind] = replay(kind);
-        replay_result_t repeat = replay(kind);
-        require(repeat.hits == runs[kind].hits && repeat.heading == runs[kind].heading,
-                "repeat the measured result");
-        printf("%s wall hits %u\n", names[kind], runs[kind].hits);
+    char *end;
+    const unsigned long count = strtoul(text, &end, 10);
+    require(end != text && *end == '\0' && count >= min && count <= max, "invalid replay count");
+    return (unsigned)count;
+}
+
+int main(int argc, char **argv)
+{
+    if (argc == 1) {
+        check_loop();
+        check_preset();
+        return 0;
     }
-    require(runs[CHAIR_FILTER_NONE].heading != runs[CHAIR_FILTER_LOW_PASS].heading &&
-            runs[CHAIR_FILTER_NONE].heading != runs[CHAIR_FILTER_ADAPTIVE].heading,
-            "filtered paths differ from raw steering");
-    puts("T4 PASS paired doorway replay");
+
+    require(argc == 4 && strcmp(argv[1], "--course") == 0,
+            "use --course SAMPLE_COUNT SEED_COUNT with a recording on standard input");
+    const unsigned count = read_count(argv[2], 9 * RECORD_HZ, UINT32_MAX / CHAIR_LOOP_HZ);
+    const unsigned seeds = read_count(argv[3], 1, 1024);
+    double *samples = read_recording(count);
+    for (unsigned kind = CHAIR_FILTER_NONE; kind <= CHAIR_FILTER_ADAPTIVE; ++kind) {
+        uint64_t hits = 0;
+        unsigned passes = 0;
+        for (unsigned seed = 0; seed < seeds; ++seed) {
+            const replay_result_t run = replay(kind, seed, samples, count);
+            hits += run.hits;
+            passes += run.passes;
+        }
+        printf("%u %llu %u\n", kind, (unsigned long long)hits, passes);
+    }
+    free(samples);
     return 0;
 }

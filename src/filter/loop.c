@@ -13,11 +13,13 @@ int chair_joy_valid(const chair_joy_t *sample)
 
 int chair_loop_init(chair_loop_t *loop, unsigned kind, uint64_t now)
 {
+    /* Adaptive default and tuning come from bench/report.md. */
     *loop = (chair_loop_t){
         .settings = {
-            .kind = kind, .sample_hz = CHAIR_LOOP_HZ,
+            .kind = kind == CHAIR_FILTER_DEFAULT ? CHAIR_FILTER_ADAPTIVE : kind,
+            .sample_hz = CHAIR_LOOP_HZ,
             .low_pass_hz = 3.0f, .tremor_min_hz = 4.0f, .tremor_max_hz = 8.0f,
-            .adaptation_gain = .08f, .dead_band = .05f, .shaping_exponent = 1.0f,
+            .adaptation_gain = .8f, .dead_band = .05f, .shaping_exponent = 1.0f,
             .max_speed_mps = .8f, .max_turn_radps = 1.0f,
             .max_accel_mps2 = .6f, .max_turn_accel_radps2 = 4.0f,
             .valid_ms = CHAIR_DRIVE_VALID_MS,
