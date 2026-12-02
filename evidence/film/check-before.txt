@@ -1,1 +1,1 @@
-FAIL film: Missing 01-door.mp4, 02-stair.mp4, 03-clinic.mp4, 04-numbers.mp4, 05-gate.mp4, 01-door.png, 02-stair.png, 05-gate.png, captions.srt, window-survey.csv
+FAIL film: Missing 01-home.mp4, 02-door.mp4, 03-stair.mp4, 04-clinic.mp4, 05-numbers.mp4, 06-gate.mp4, 01-home.png, 02-door.png, 03-stair.png
