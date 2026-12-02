@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 cd "$(dirname "$0")/.." || exit 1
 source scripts/lib/gate-lib.sh
+# Each guest test needs a test machine name. One name for the whole gate; each test starts and stops its own.
+export CHAIR_GUEST_NAME="${CHAIR_GUEST_NAME:-chair-gate}"
 gate_begin "Steady Chair"
 gate_case S0 "One joystick sample and an expired command" bash tests/target/s0_skeleton.sh
 gate_case T1 "Shake reduction, step delay and limits" bash -ec '
