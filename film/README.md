@@ -31,7 +31,9 @@ the temporary folder.
 The home and chair are simulated. The moving paths come from the controller
 running on QNX. At the doorway, both runs replay the same input file. The
 left run uses no filter. The right run uses fixed low pass. Both cross the
-one metre opening. The lines show measured paths. The inset magnifies short
+one metre opening. The trails show measured paths with their short sideways
+motion magnified by one shared factor, so the unfiltered trail wobbles. Each
+panel carries the measured wobble from the 815 mm bench. The inset magnifies short
 sideways motion around each path's local average over 11 frames. The 815 mm
 numbers card gives the full path span from the separate doorway bench.
 

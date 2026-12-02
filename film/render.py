@@ -82,7 +82,20 @@ def chair(draw, x, y, angle, color, scale):
     draw.line(shape(((0.07, 0), (0.27, 0))), INK, width=3)
 
 
-def map_panel(draw, origin, path, color, label):
+def magnified(path, gain):
+    """Keep each point's local average and multiply its sideways motion around it by gain."""
+    ys = [py for _, py, _, _ in path]
+    shown = []
+    for i, (px, py, angle, extra) in enumerate(path):
+        near = ys[max(0, i - 5):i + 6]
+        middle = statistics.fmean(near)
+        # Fade the magnification over the last five points, so the chair sits on its real line.
+        fade = min(1.0, (len(path) - 1 - i) / 5)
+        shown.append((px, middle + (py - middle) * gain * fade, angle, extra))
+    return shown
+
+
+def map_panel(draw, origin, path, color, label, wobble=None, gain=1):
     x, y = origin, 163
     width, height = 578, 365
     scale = 96
@@ -104,11 +117,14 @@ def map_panel(draw, origin, path, color, label):
     draw.rectangle((door_x - 5, y + 66, door_x + 5, gap_top), fill="#B6C8C8")
     draw.rectangle((door_x - 5, gap_bottom, door_x + 5, y + height - 19), fill="#B6C8C8")
     word(draw, door_x + 13, y + 80, "Doorway", 18, SOFT)
-    points = [place(px, py) for px, py, _, _ in path]
+    points = [place(px, py) for px, py, _, _ in magnified(path, gain)]
     if len(points) > 1:
         draw.line(points, color, width=4)
     px, py = points[-1]
     chair(draw, px, py, path[-1][2], color, scale)
+    if wobble:
+        word(draw, x + width - 22, y + 19, f"{wobble} mm", 30, color, True, anchor="rt")
+        word(draw, door_x + 16, y + height - 52, "Sideways motion magnified", 16, SOFT)
 
 
 def plot(draw, bounds, series, scale, progress):
@@ -138,18 +154,25 @@ def path_frames(work):
     if not scale or statistics.fmean(map(abs, signals[1])) >= statistics.fmean(map(abs, signals[0])):
         raise ValueError("The doorway take did not show less sideways shake with the filter")
     print("PASS The filtered path shows less short sideways shake.", flush=True)
+    doorway = (work / "source/src/filter/t4-doorway-after.txt").read_text(encoding="utf-8")
+    measured = dict(re.findall(r"^\| 815 \| ([^|]+?) \| (?:[\d.]+ \| ){4}([\d.]+) \|$", doorway, re.M))
+    if measured.get("None") != "2.171" or measured.get("Fixed low pass") != "1.380":
+        raise ValueError("Doorway evidence differs from the film numbers")
+    # The same magnification for both trails: the widest no filter swing fills 0.45 m of the map.
+    gain = 0.45 / max(abs(value) for value in signals[0])
     span = max(len(raw), len(filtered))
     for i in range(LENGTHS[0] * RATE):
         image, draw = canvas("The same hand at the doorway")
         position = i if span <= 198 else round(i * span / 198)
-        map_panel(draw, 43, raw[:position + 1], AMBER, "No filter")
-        map_panel(draw, 659, filtered[:position + 1], TEAL, "Controller with low pass")
+        map_panel(draw, 43, raw[:position + 1], AMBER, "No filter", measured["None"], gain)
+        map_panel(draw, 659, filtered[:position + 1], TEAL, "Steady Chair filter",
+                  measured["Fixed low pass"], gain)
         draw.rounded_rectangle((43, 546, 441, 681), radius=15, fill=PANEL)
         draw.rounded_rectangle((459, 546, 1237, 681), radius=15, fill=PANEL)
         word(draw, 63, 562, "Shared joystick input", 23, bold=True)
         word(draw, 479, 562, "Sideways shake, magnified", 23, bold=True)
         word(draw, 930, 567, "No filter", 16, AMBER, True)
-        word(draw, 1031, 567, "Low pass", 16, TEAL, True)
+        word(draw, 1031, 567, "Steady Chair filter", 16, TEAL, True)
         plot(draw, (63, 598, 421, 662), [(steer, INK)], 0.32, min(1, i / 38))
         trace_progress = (position - max(first[0][0], second[0][0])) / count
         plot(draw, (479, 598, 1217, 663), list(zip(signals, (AMBER, TEAL))),
