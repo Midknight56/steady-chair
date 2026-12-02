@@ -221,7 +221,7 @@ def state_panel(path):
     speed = max(abs(applied), abs(left), abs(right))
     distance = float(tool("stop", speed, REACTION_S, BRAKE_MPS2, MARGIN_M))
     rows.extend((
-        ("Simulated time", f"{recorded_time / 1e9:.3f} s"),
+        ("Chair time", f"{recorded_time / 1e9:.3f} s"),
         ("Drop clearance, left and right", f"{measure('drop_left_m'):.3f} / {measure('drop_right_m'):.3f} m"),
         ("Pitch and roll", f"{measure('pitch_rad'):.3f} / {measure('roll_rad'):.3f} rad"),
         ("Wheel speeds, left and right", f"{left:.3f} / {right:.3f} m/s"),
@@ -258,7 +258,7 @@ def page(token, bins, drive_report, state, pending, filtered, message):
             ("Adaptation gain", f'{settings["adaptation_gain"]:g}'),
             ("Dead band", f'{settings["dead_band"]:.0%} of stick travel'),
             ("Shaping exponent", settings["shaping_exponent"]),
-            ("Sample rate", f'{settings["sample_hz"]} Hz'),
+            ("Reading rate", f'{settings["sample_hz"]} Hz'),
             ("Command lifetime", f'{settings["valid_ms"]} ms'),
             ("Raw steering amplitude at peak", f"{amplitude:.3f}"),
             ("Filtered steering amplitude at peak", f"{dict(filtered)[peak]:.3f}"),
@@ -300,7 +300,7 @@ button {{ background: #76dfce; color: #10262c; border: 1px solid transparent; cu
 <div class="plot" role="img" aria-label="Steering spectrum from 3 to 12 Hz. Peak at {peak:.1f} Hz.">{bars}</div>
 <div class="ticks"><span>3 Hz</span><span>6 Hz</span><span>9 Hz</span><span>12 Hz</span></div>
 <h2 style="margin-top:1.4rem">30 second fit</h2>
-<p>6000 samples at 200 Hz. The fit replays the recording through the proposed filter.</p>
+<p>6,000 readings at 200 Hz. The fit replays the recording through the proposed filter.</p>
 <h3>Speed profiles</h3>{profiles}
 <form method="post" action="/propose">{token_field}
 <label>Profile <select name="profile">{options}</select></label>

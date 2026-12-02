@@ -111,11 +111,12 @@ class T7(unittest.TestCase):
 
                     before = page()
                     for marker in ("Joystick spectrum", "6.0 Hz", "30 second fit",
+                                   "6,000 readings at 200 Hz",
                                    "Room", "Travel", "Measured drive report",
                                    "57.08 / 31.17", "Stop distance", "0.330 m",
-                                   "World tick 9", "Drop ahead",
+                                   "World tick 9", "Chair time", "Drop ahead",
                                    "research prototype, not a medical device"):
-                        self.assertIn(marker, before)
+                        self.assertTrue(marker in before, f"Clinic page is missing {marker!r}")
                     token = re.search(r'name="token" value="([^"]+)"', before)[1]
                     with self.assertRaises(HTTPError) as rejected:
                         post("propose", token="wrong", profile="room")
@@ -123,7 +124,8 @@ class T7(unittest.TestCase):
                     review = post("propose", token=token, profile="room")
                     self.assertIn("Approve these settings", review)
                     self.assertIn("Filtered steering amplitude", review)
-                    self.assertIn("6000 samples", review)
+                    for marker in ("6,000 readings at 200 Hz", "Reading rate"):
+                        self.assertTrue(marker in review, f"Clinic review is missing {marker!r}")
                     filtered = re.search(r"Filtered steering amplitude at peak</td><td>([0-9.]+)", review)
                     self.assertLess(float(filtered[1]), 0.2)
                     self.assertFalse(approved.exists())
