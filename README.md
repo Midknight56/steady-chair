@@ -53,6 +53,8 @@ The gate starts a fresh QNX test machine for each test, stops it after, and writ
 
 Source data: [PhysioNet tremordb 1.0.0](https://physionet.org/content/tremordb/1.0.0/) · [Licence](https://physionet.org/content/tremordb/view-license/1.0.0/)
 
+Codelab: [A fixed rate control loop with a safety veto on QNX](codelab/markdown/fixed-rate-loop-with-veto/fixed-rate-loop-with-veto.md)
+
 ## Licence
 
 Apache 2.0. See [LICENSE](LICENSE).
