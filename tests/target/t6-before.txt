@@ -1,0 +1,9 @@
+T6 access PASS: filter account opens drive and is refused guard
+T6 sensors PASS: drive and world braked, reason stale sensors
+T6 access PASS: filter account opens drive and is refused guard
+T6 filter PASS: drive and world braked, reason filter lost
+./run-t6.sh: line 48: 897058 kill                       sh launch.sh filter > filter.out 2>&1
+T6 access PASS: filter account opens drive and is refused guard
+T6 input FAIL: drive and world braked, reason filter lost (5), expected input lost (6)
+./run-t6.sh: line 1: 913443 kill                       sh launch.sh input --network 127.0.0.1 39026 > input.out 2>&1
+T6 FAIL: at least one fault check did not pass
