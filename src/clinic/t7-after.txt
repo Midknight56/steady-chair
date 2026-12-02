@@ -1,0 +1,8 @@
+test_bad_model_output_and_profile_limits (__main__.T7.test_bad_model_output_and_profile_limits) ... ok
+test_clinic_page_and_approval (__main__.T7.test_clinic_page_and_approval) ... ok
+test_spectrum_and_fit (__main__.T7.test_spectrum_and_fit) ... ok
+
+----------------------------------------------------------------------
+Ran 3 tests in 0.328s
+
+OK
