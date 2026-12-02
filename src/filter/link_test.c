@@ -35,8 +35,9 @@ static chair_state_t state(int fd)
 
 static void observe(int fd, uint32_t seq, int braked, int single)
 {
+    chair_state_t current = {0};
     for (unsigned i = 0; i < 400; ++i) {
-        chair_state_t current = state(fd);
+        current = state(fd);
         if (current.applied.seq == seq && current.braked == (unsigned)braked) {
             if (single) {
                 uint32_t tick = braked ? 2 : 1;
@@ -62,6 +63,8 @@ static void observe(int fd, uint32_t seq, int braked, int single)
         }
         pause_ms(2);
     }
+    fprintf(stderr, "drive state seq=%u braked=%u reason=%u\n",
+            current.applied.seq, current.braked, current.reason);
     require(0, braked ? "observe drive brake" : "observe commanded motion");
 }
 
@@ -84,6 +87,19 @@ static void network(int fd)
     observe(fd, joy.seq, 1, 0);
     close(sock);
     puts("T4 PASS UDP gamepad, duplicate rejection and stale brake");
+}
+
+static void approved_speed(int fd, uint32_t seq, float speed)
+{
+    for (unsigned i = 0; i < 1600; ++i) {
+        chair_state_t current = state(fd);
+        if (current.applied.seq == seq && !current.braked) {
+            require(current.applied.speed_mps == speed, "drive uses approved speed cap");
+            return;
+        }
+        pause_ms(2);
+    }
+    require(0, "observe approved settings in live motion");
 }
 
 int main(int argc, char **argv)
@@ -119,6 +135,14 @@ int main(int argc, char **argv)
     } else if (strcmp(argv[1], "single-braked") == 0) {
         observe(fd, 37, 1, 1);
         puts("S0 PASS single sample retains drive values and expires");
+    } else if (strcmp(argv[1], "approved-start") == 0) {
+        approved_speed(fd, 1000, .4f);
+    } else if (strcmp(argv[1], "approved-reload") == 0) {
+        approved_speed(fd, 1400, .8f);
+    } else if (strcmp(argv[1], "approved-invalid") == 0) {
+        approved_speed(fd, 1800, .8f);
+    } else if (strcmp(argv[1], "approved-private") == 0) {
+        approved_speed(fd, 2200, .8f);
     } else {
         require(0, "unknown link check");
     }

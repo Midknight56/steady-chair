@@ -12,11 +12,32 @@
 #include <unistd.h>
 
 static volatile sig_atomic_t stopping;
+static volatile sig_atomic_t reload_pending;
 
 static void stop(int signal_number)
 {
     (void)signal_number;
     stopping = 1;
+}
+
+static void request_reload(int signal_number)
+{
+    (void)signal_number;
+    reload_pending = 1;
+}
+
+static void load_settings(chair_loop_t *loop, const char *path, const char *when)
+{
+    chair_filter_settings_t settings;
+    int err = chair_settings_read(path, &settings);
+    if (!err)
+        err = chair_loop_apply_settings(loop, &settings);
+    if (err)
+        fprintf(stderr, "filter settings rejected %s: %s\n", when,
+                err == EINVAL ? "invalid settings" :
+                err == EACCES ? "unapproved file" : strerror(err));
+    else
+        fprintf(stderr, "filter settings applied %s\n", when);
 }
 
 static uint64_t now_ns(void)
@@ -26,13 +47,27 @@ static uint64_t now_ns(void)
     return (uint64_t)now.tv_sec * CHAIR_NS_PER_SEC + now.tv_nsec;
 }
 
-static int submit(int fd, chair_drive_t *wanted)
+static int send_drive(int fd, chair_drive_t *wanted)
 {
     const uint64_t allowance = CHAIR_DRIVE_VALID_MS * CHAIR_NS_PER_MS;
     if (TimerTimeout(CLOCK_MONOTONIC, _NTO_TIMEOUT_SEND | _NTO_TIMEOUT_REPLY,
                      NULL, &allowance, NULL) < 0)
         return errno;
     return devctl(fd, CHAIR_DCMD_DRIVE, wanted, sizeof(*wanted), NULL);
+}
+
+static int submit_live(int fd, chair_drive_t *wanted, const sigset_t *reload_signal)
+{
+    if (!reload_signal)
+        return send_drive(fd, wanted);
+    /* A reload must not interrupt a drive command with an unknown result. */
+    sigset_t previous;
+    int err = pthread_sigmask(SIG_BLOCK, reload_signal, &previous);
+    if (err)
+        return err;
+    err = send_drive(fd, wanted);
+    int restore = pthread_sigmask(SIG_SETMASK, &previous, NULL);
+    return restore ? restore : err;
 }
 
 static int submit_single(int fd, const chair_joy_t *joy, uint64_t now)
@@ -43,12 +78,19 @@ static int submit_single(int fd, const chair_joy_t *joy, uint64_t now)
         return ESTALE;
     chair_drive_t drive = {.seq = joy->seq, .speed_mps = joy->y, .turn_radps = joy->x,
                            .valid_ms = joy->valid_ms};
-    return submit(fd, &drive);
+    return send_drive(fd, &drive);
 }
 
-static int serve(int chid, int fd, chair_loop_t *loop, int single)
+static int serve(int chid, int fd, chair_loop_t *loop, int single, const char *settings_path)
 {
+    sigset_t reload_signal;
+    sigemptyset(&reload_signal);
+    sigaddset(&reload_signal, SIGHUP);
     while (!stopping) {
+        if (reload_pending) {
+            reload_pending = 0;
+            load_settings(loop, settings_path, "on reload");
+        }
         if (!single) {
             uint64_t now = now_ns();
             chair_drive_t drive;
@@ -63,7 +105,7 @@ static int serve(int chid, int fd, chair_loop_t *loop, int single)
                 uint64_t remaining_ms = (loop->expires_ns - now) / CHAIR_NS_PER_MS;
                 if (drive.valid_ms > remaining_ms)
                     drive.valid_ms = remaining_ms;
-                err = submit(fd, &drive);
+                err = submit_live(fd, &drive, settings_path ? &reload_signal : NULL);
                 if (!err)
                     chair_loop_commit(loop, &drive);
                 else if (err != EBUSY)
@@ -111,6 +153,7 @@ int main(int argc, char **argv)
 {
     unsigned kind = CHAIR_FILTER_DEFAULT;
     int single = 0;
+    const char *settings_path = NULL;
     if (argc == 2 && strcmp(argv[1], "--single") == 0)
         single = 1;
     else if (argc == 2 && strcmp(argv[1], "none") == 0)
@@ -119,8 +162,10 @@ int main(int argc, char **argv)
         kind = CHAIR_FILTER_ADAPTIVE;
     else if (argc == 2 && strcmp(argv[1], "lowpass") == 0)
         kind = CHAIR_FILTER_LOW_PASS;
+    else if (argc == 3 && strcmp(argv[1], "--settings") == 0 && argv[2][0])
+        settings_path = argv[2];
     else if (argc != 1) {
-        fprintf(stderr, "usage: chair-filter [none|lowpass|adaptive|--single]\n");
+        fprintf(stderr, "usage: chair-filter [none|lowpass|adaptive|--single|--settings FILE]\n");
         return 2;
     }
     struct sched_param schedule = {.sched_priority = 20};
@@ -135,6 +180,11 @@ int main(int argc, char **argv)
         perror("set filter signals");
         return 1;
     }
+    action.sa_handler = request_reload;
+    if (settings_path && sigaction(SIGHUP, &action, NULL) < 0) {
+        perror("set settings signal");
+        return 1;
+    }
     int fd = open(CHAIR_DEVICE, O_WRONLY);
     if (fd < 0) { perror("open drive"); return 1; }
     int chid = ChannelCreate(_NTO_CHF_DISCONNECT | _NTO_CHF_FIXED_PRIORITY);
@@ -144,9 +194,13 @@ int main(int argc, char **argv)
     chair_loop_t loop;
     err = chair_loop_init(&loop, kind, now_ns());
     if (!err) {
+        if (settings_path) {
+            fprintf(stderr, "filter settings process %ld\n", (long)getpid());
+            load_settings(&loop, settings_path, "at start");
+        }
         puts("filter ready");
         fflush(stdout);
-        err = serve(service->chid, fd, &loop, single);
+        err = serve(service->chid, fd, &loop, single, settings_path);
         chair_loop_destroy(&loop);
     }
     name_detach(service, 0);

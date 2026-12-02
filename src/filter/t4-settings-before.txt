@@ -1,0 +1,6 @@
+T4 PASS filter account opens drive and is refused guard
+S0 PASS single sample retains drive values and expires
+T4 PASS UDP gamepad, duplicate rejection and stale brake
+T4 PASS recorded drive and end of input brake
+usage: chair-filter [none|lowpass|adaptive|--single]
+T4 FAIL approved settings at start
