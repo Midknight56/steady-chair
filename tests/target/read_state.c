@@ -1,4 +1,5 @@
 #include "chair_msgs.h"
+#include "chair_wait.h"
 #include <devctl.h>
 #include <errno.h>
 #include <fcntl.h>
@@ -22,7 +23,7 @@ int main(int argc, char **argv)
     int moving = strcmp(argv[1], "moving") == 0;
     if (!moving && strcmp(argv[1], "braked") != 0)
         return 2;
-    int fd = open(CHAIR_DEVICE, O_RDONLY);
+    int fd = chair_open_wait(CHAIR_DEVICE, O_RDONLY, CHAIR_DEVICE_WAIT_MS);
     if (fd < 0) {
         perror(CHAIR_DEVICE);
         return 1;

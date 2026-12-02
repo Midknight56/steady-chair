@@ -1,4 +1,5 @@
 #include "loop.h"
+#include "chair_wait.h"
 
 #include <errno.h>
 #include <fcntl.h>
@@ -185,7 +186,7 @@ int main(int argc, char **argv)
         perror("set settings signal");
         return 1;
     }
-    int fd = open(CHAIR_DEVICE, O_WRONLY);
+    int fd = chair_open_wait(CHAIR_DEVICE, O_WRONLY, CHAIR_DEVICE_WAIT_MS);
     if (fd < 0) { perror("open drive"); return 1; }
     int chid = ChannelCreate(_NTO_CHF_DISCONNECT | _NTO_CHF_FIXED_PRIORITY);
     dispatch_t *dispatch = chid < 0 ? NULL : dispatch_create_channel(chid, 0);

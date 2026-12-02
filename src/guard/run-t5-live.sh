@@ -13,11 +13,12 @@ wait_ready() {
 
 ./chair-world-stub 127.0.0.1 stair >world.out 2>&1 & world=$!
 ./chair-drive >drive.out 2>&1 & drive=$!
-./chair-filter >filter.out 2>&1 & filter=$!
-guard=
-trap 'kill -CONT "$world" 2>/dev/null || true; kill "$world" "$drive" "$filter" ${guard:+"$guard"} 2>/dev/null || true' EXIT
+filter= guard=
+trap 'kill -CONT "$world" 2>/dev/null || true; kill "$world" "$drive" ${filter:+"$filter"} ${guard:+"$guard"} 2>/dev/null || true' EXIT
 wait_ready 'world ready' world.out "$world"
 wait_ready 'drive ready' drive.out "$drive"
+# Start the filter only once the drive has registered /dev/chair/drive.
+./chair-filter >filter.out 2>&1 & filter=$!
 wait_ready 'filter ready' filter.out "$filter"
 ./chair-guard >guard.out 2>&1 & guard=$!
 wait_ready 'guard ready' guard.out "$guard"

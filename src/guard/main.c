@@ -1,4 +1,5 @@
 #include "guard.h"
+#include "chair_wait.h"
 
 #include <errno.h>
 #include <fcntl.h>
@@ -51,12 +52,12 @@ int main(void)
         return 1;
     }
 
-    int state_fd = open(CHAIR_DEVICE, O_RDONLY);
+    int state_fd = chair_open_wait(CHAIR_DEVICE, O_RDONLY, CHAIR_DEVICE_WAIT_MS);
     if (state_fd < 0) {
         perror(CHAIR_DEVICE);
         return 1;
     }
-    int guard_fd = open(CHAIR_GUARD_DEVICE, O_WRONLY);
+    int guard_fd = chair_open_wait(CHAIR_GUARD_DEVICE, O_WRONLY, CHAIR_DEVICE_WAIT_MS);
     if (guard_fd < 0) {
         perror(CHAIR_GUARD_DEVICE);
         close(state_fd);
