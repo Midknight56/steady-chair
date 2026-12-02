@@ -167,14 +167,14 @@ def path_frames(work):
         image, draw = canvas("The same hand at the doorway")
         position = i if span <= 198 else round(i * span / 198)
         map_panel(draw, 43, raw[:position + 1], AMBER, "No filter", measured["None"], gain)
-        map_panel(draw, 659, filtered[:position + 1], TEAL, "Controller with low pass",
+        map_panel(draw, 659, filtered[:position + 1], TEAL, "Low pass profile",
                   measured["Fixed low pass"], gain)
         draw.rounded_rectangle((43, 546, 441, 681), radius=15, fill=PANEL)
         draw.rounded_rectangle((459, 546, 1237, 681), radius=15, fill=PANEL)
         word(draw, 63, 562, "Shared joystick input", 23, bold=True)
         word(draw, 479, 562, "Sideways shake, magnified", 23, bold=True)
         word(draw, 895, 567, "No filter", 16, AMBER, True)
-        word(draw, 990, 567, "Controller with low pass", 16, TEAL, True)
+        word(draw, 990, 567, "Low pass profile", 16, TEAL, True)
         plot(draw, (63, 598, 421, 662), [(steer, INK)], 0.32, min(1, i / 38))
         trace_progress = (position - max(first[0][0], second[0][0])) / count
         plot(draw, (479, 598, 1217, 663), list(zip(signals, (AMBER, TEAL))),

@@ -24,7 +24,7 @@ CAPTIONS = (
     "Same shaky hand. Steadier path through the door.",
     "The guard stops the chair before the stairs.",
     "The clinician fits and approves the settings.",
-    "Wobble cut by about a third. No falls.",
+    "Low pass profile: doorway wobble cut by about a third. No falls.",
     "Every check passes on a fresh start.",
 )
 STILLS = {"01-home": 4.36, "02-door": 8, "03-stair": 8}

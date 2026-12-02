@@ -16,7 +16,7 @@ The clinician fits and approves the settings.
 
 5
 00:00:57,000 --> 00:01:08,000
-Wobble cut by about a third. No falls.
+Low pass profile: doorway wobble cut by about a third. No falls.
 
 6
 00:01:08,000 --> 00:01:18,000
