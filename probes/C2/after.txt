@@ -1,0 +1,4 @@
+seed 42: 08aec2062b45d889 / 08aec2062b45d889
+seed 43: b3360a74b6130cb9
+PASS: motion, doorway, wall, range, clock and path hashes
+Host probe: 10000 runs x 400 steps in 0.342 s, 11687809 steps/s (check 7027675a44ef495c)
