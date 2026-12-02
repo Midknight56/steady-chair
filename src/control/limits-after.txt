@@ -1,0 +1,2 @@
+T1 limits: PASS
+T1 stop distance: PASS
