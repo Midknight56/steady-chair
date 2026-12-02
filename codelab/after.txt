@@ -1,0 +1,18 @@
+Step 1
+Lab program built.
+Step 2
+Lab program copied.
+Step 3
+Tick 1: input 80, applied command 80
+Tick 2: input 120, applied command 90
+Applied command: 0 (guard veto)
+Applied command at the next tick: 0
+Step 4
+Tick 1: input 80, applied command 80
+Tick 2: input 120, applied command 90
+Fresh input paused.
+Applied command: 0 (stale input)
+Step 5
+Lab files removed.
+PASS: All codelab output matched.
+Test guest stopped.
