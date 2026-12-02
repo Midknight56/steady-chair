@@ -6,7 +6,7 @@
 #include <stdlib.h>
 
 static const double tau = 6.283185307179586;
-static const chair_filter_settings_t settings = {
+static chair_filter_settings_t settings = {
     .sample_hz = 200,
     .low_pass_hz = 3.0f,
     .tremor_min_hz = 4.0f,
@@ -134,6 +134,29 @@ static double step_delay_ms(unsigned kind)
     return 1000.0 * (reached - step_at) / settings.sample_hz;
 }
 
+static void adaptive_follows_clean_turn(void)
+{
+    chair_filter_t *filter = new_filter(CHAIR_FILTER_ADAPTIVE);
+    double error_sq = 0;
+    double signal_sq = 0;
+    const unsigned warmup = 4 * settings.sample_hz;
+    const unsigned end = 8 * settings.sample_hz;
+    for (unsigned i = 0; i < end; ++i) {
+        const float demand = 0.30 * sin(tau * 2.0 * i / settings.sample_hz);
+        const chair_axes_t result = step(filter, CHAIR_FILTER_ADAPTIVE, i, demand, -demand);
+        if (i >= warmup) {
+            const double error_x = result.x - demand;
+            const double error_y = result.y + demand;
+            error_sq += error_x * error_x + error_y * error_y;
+            signal_sq += 2.0 * demand * demand;
+        }
+    }
+    chair_filter_free(filter);
+    const double relative_error = 100 * sqrt(error_sq / signal_sq);
+    printf("Adaptive clean 2 Hz turn: %.2f%% tracking error\n", relative_error);
+    require(relative_error <= 3.0, "adaptive prediction preserves clean steering below the tremor band");
+}
+
 static void check_invalid_input(void)
 {
     chair_filter_settings_t invalid = settings;
@@ -182,19 +205,30 @@ static void check_invalid_input(void)
     }
 }
 
+static void check_filter(unsigned kind)
+{
+    const double reduction = shake_reduction(kind);
+    const double delay_ms = step_delay_ms(kind);
+    printf("%s: %4.1f%% shake reduction, %4.1f ms step delay\n",
+           expectations[kind].name, reduction + 1e-6, delay_ms);
+    require(reduction + 1e-5 >= expectations[kind].min_reduction_pct,
+            "6 Hz shake reduction meets the threshold");
+    require(delay_ms <= expectations[kind].max_delay_ms,
+            "clean step delay meets the threshold");
+}
+
 int main(void)
 {
-    for (unsigned kind = CHAIR_FILTER_NONE; kind <= CHAIR_FILTER_ADAPTIVE; ++kind) {
-        const double reduction = shake_reduction(kind);
-        const double delay_ms = step_delay_ms(kind);
-        printf("%s: %4.1f%% shake reduction, %4.1f ms step delay\n",
-               expectations[kind].name, reduction + 1e-6, delay_ms);
-        require(reduction + 1e-5 >= expectations[kind].min_reduction_pct,
-                "6 Hz shake reduction meets the threshold");
-        require(delay_ms <= expectations[kind].max_delay_ms,
-                "clean step delay meets the threshold");
-    }
+    for (unsigned kind = CHAIR_FILTER_NONE; kind <= CHAIR_FILTER_ADAPTIVE; ++kind)
+        check_filter(kind);
+    adaptive_follows_clean_turn();
     check_invalid_input();
     puts("PASS: T1 filter checks");
+
+    settings.adaptation_gain = 0.8f;
+    puts("Adaptive bench gain 0.8:");
+    check_filter(CHAIR_FILTER_ADAPTIVE);
+    adaptive_follows_clean_turn();
+    puts("PASS: tuned adaptive filter checks");
     return EXIT_SUCCESS;
 }

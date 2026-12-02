@@ -1,0 +1,5 @@
+FAIL: adaptive prediction preserves clean steering below the tremor band
+Bypass:  0.0% shake reduction,  0.0 ms step delay
+Fixed low pass: 55.2% shake reduction, 35.0 ms step delay
+Adaptive Fourier filter: 97.9% shake reduction,  0.0 ms step delay
+Adaptive clean 2 Hz turn: 7.60% tracking error
