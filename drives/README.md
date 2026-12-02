@@ -1,17 +1,18 @@
 # Doorway drive
 
 From the project folder in WSL, run `make -s bench-report` to replay the drive.
-Run `make -s bench-check` to check the report against a fresh repeat.
+Run `make -s bench-records` for the three replay rows per recording.
+Run `make -s bench-check` to check the summary against those rows and repeat the replay.
 The two step fixture remains available through `make test`.
 
-The bench fetches the original rest recording at test time using the C3 script.
-It checks the file before replay. It stores the download in a temporary build folder and removes it when the run ends.
-The drive adds the recording to the steering axis. Forward motion follows the same fixed plan in every run.
-The chosen amplitude scale and the exact settings are in the [bench report](../bench/report.md).
+The bench fetches PhysioNet tremordb version 1.0.0 at test time.
+It checks all 101 rest recordings against the catalogue and the published checksums.
+It removes the temporary download and traces at the end of the run.
+Each drive adds one recording to the steering axis. Forward motion follows the same fixed plan.
+The [bench report](../bench/report.md) gives the amplitude scale, filter settings and source credit.
 
 The bench uses the shared filter and drive limit functions and the shared loop rate.
-The live loop was a placeholder when this report was measured. Use the recorded preset when checking the two paths together.
-The replay represents one recorded finger at rest on one simulated course.
+The replay represents finger motion at rest mapped to steering on one simulated course.
 
 Contains information from Effect of Deep Brain Stimulation on Parkinsonian Tremor.
 Beuter, A., Titcombe, M. S., & Glass, L. (2001). Version 1.0.0. PhysioNet.

@@ -1,0 +1,11 @@
+data/v4rof.rit: OK
+data/database.mat: OK
+Traceback (most recent call last):
+  File "/mnt/d/Projects/qnx-entries/_wt/steady-chair-3-G2/bench/test_report.py", line 96, in <module>
+    main()
+  File "/mnt/d/Projects/qnx-entries/_wt/steady-chair-3-G2/bench/test_report.py", line 24, in main
+    check(HEADER in report, "expected all 101 recordings in a table with median and worst results")
+  File "/mnt/d/Projects/qnx-entries/_wt/steady-chair-3-G2/bench/test_report.py", line 19, in check
+    raise AssertionError(message)
+AssertionError: expected all 101 recordings in a table with median and worst results
+make: *** [bench/bench.mk:9: bench-check] Error 1
