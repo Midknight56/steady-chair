@@ -1,0 +1,9 @@
+test_capture_detects_time_and_input_moving_backwards (test_host.HostTests.test_capture_detects_time_and_input_moving_backwards) ... ok
+test_capture_records_timestamp_and_counts_unique_cycles (test_host.HostTests.test_capture_records_timestamp_and_counts_unique_cycles) ... ok
+test_capture_rejects_invalid_replies (test_host.HostTests.test_capture_rejects_invalid_replies) ... ok
+test_joystick_packet_has_sequence_and_signed_pair (test_host.HostTests.test_joystick_packet_has_sequence_and_signed_pair) ... ok
+
+----------------------------------------------------------------------
+Ran 4 tests in 0.001s
+
+OK
