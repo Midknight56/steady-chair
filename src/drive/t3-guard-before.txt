@@ -1,0 +1,3 @@
+Drive veto returned 0 (expected EPERM 1), braked=0 (expected 1)
+T3 FAIL line 154: clear_status == EPERM && after_clear.braked
+Exit status 1

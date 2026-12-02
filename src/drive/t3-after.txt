@@ -1,0 +1,4 @@
+T3 PASS: slow and stop restrict both axes, and release preserves the request
+T3 PASS: renewed command expires within 100 ms of its deadline despite no reply or sender
+T3 PASS: stop works without a world reply, and release cannot revive an expired command
+T3 PASS: all drive checks

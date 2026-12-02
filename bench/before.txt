@@ -1,0 +1,16 @@
+make: *** No rule to make target 'bench-report'.  Stop.
+Traceback (most recent call last):
+  File "/mnt/d/Projects/qnx-entries/_wt/steady-chair-3-G/bench/test_report.py", line 58, in <module>
+    main()
+  File "/mnt/d/Projects/qnx-entries/_wt/steady-chair-3-G/bench/test_report.py", line 17, in main
+    first = report()
+            ^^^^^^^^
+  File "/mnt/d/Projects/qnx-entries/_wt/steady-chair-3-G/bench/test_report.py", line 8, in report
+    return subprocess.check_output(["make", "-s", "bench-report"], text=True)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/subprocess.py", line 466, in check_output
+    return run(*popenargs, stdout=PIPE, timeout=timeout, check=True,
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/subprocess.py", line 571, in run
+    raise CalledProcessError(retcode, process.args,
+subprocess.CalledProcessError: Command '['make', '-s', 'bench-report']' returned non-zero exit status 2.

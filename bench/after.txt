@@ -1,0 +1,5 @@
+data/v4rof.rit: OK
+data/database.mat: OK
+data/v4rof.rit: OK
+data/database.mat: OK
+PASS: recording credit, repeatability, path error, simulated time, wall hits, cut and delay
