@@ -1,0 +1,19 @@
+config_version=5
+
+[application]
+config/name="Steady Chair Home"
+config/version="0.1"
+run/main_scene="res://home.tscn"
+
+[display]
+window/size/viewport_width=960
+window/size/viewport_height=540
+window/size/borderless=true
+window/size/no_focus=true
+window/stretch/mode="canvas_items"
+
+[rendering]
+renderer/rendering_method="gl_compatibility"
+renderer/rendering_method.mobile="gl_compatibility"
+gl_compatibility/fallback_to_angle=false
+environment/defaults/default_clear_color=Color(0.045, 0.075, 0.071, 1)

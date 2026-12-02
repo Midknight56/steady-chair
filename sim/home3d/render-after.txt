@@ -1,0 +1,3 @@
+PASS: 280 frames match world steps. Doorway crossing, ramp pitch and stair stop.
+PASS: movie opens. Chair moves in all three shots. Audio is silent.
+PASS: 19 window samples. Zero capture windows on the user's desktop.
