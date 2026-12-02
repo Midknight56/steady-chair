@@ -1,0 +1,9 @@
+make: *** No rule to make target 'test'.  Stop.
+make status=2
+tests/host/test_contracts.c:2:10: fatal error: chair_msgs.h: No such file or directory
+    2 | #include "chair_msgs.h"
+      |          ^~~~~~~~~~~~~~
+compilation terminated.
+contracts status=1
+tests/host/test_stub.sh: line 3: build/host/chair-bench: No such file or directory
+fixture status=1

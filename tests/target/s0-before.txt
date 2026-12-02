@@ -1,0 +1,2 @@
+tests/target/s0_skeleton.sh: line 4: scripts/lib/guest.sh: No such file or directory
+S0 status=1
