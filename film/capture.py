@@ -228,29 +228,6 @@ def drives(work):
 def clinic(work):
     from playwright.sync_api import sync_playwright
 
-    css = """
-    main { max-width: none; padding: 24px 36px; }
-    h1 { font-size: 48px; }
-    header p { margin: 4px 0 18px; }
-    .panels { grid-template-columns: 1fr 1fr; align-items: start; }
-    section { padding: 16px 20px; }
-    th,td { padding: .31rem .48rem; }
-    section h3 { margin: .8rem 0 .55rem; }
-    section p { margin: .65rem 0; }
-    section form { margin-top: .65rem; }
-    .plot { height: 4rem; }
-    .panels > section + section:not(.proposal) tbody tr:nth-child(n+13) { display: none; }
-    button:hover { outline: 2px solid #fff; outline-offset: 3px; }
-    .report { display: none; }
-    """
-    words = """() => {
-      for (const node of document.querySelectorAll('p, td')) {
-        if (node.children.length === 0) {
-          node.textContent = node.textContent.replace('6000 samples', '6,000 readings')
-            .replace('Sample rate', 'Reading rate').replace('Simulated time', 'World time');
-        }
-      }
-    }"""
     src = work / "source"
     approved = work / "approved.json"
     with running([sys.executable, "-B", src / "src/clinic/clinic.py", "--trace", work / "tremor.txt",
@@ -265,33 +242,22 @@ def clinic(work):
                 args=["--mute-audio"], env=env,
             )
             try:
-                page = browser.new_page(viewport={"width": 1280, "height": 720}, bypass_csp=True)
+                page = browser.new_page(viewport={"width": 1280, "height": 800})
                 page.goto(address, wait_until="load")
-                page.add_style_tag(content=css)
-                page.evaluate(words)
                 page.locator("select[name=profile]").select_option("travel")
                 fit = page.get_by_role("button", name="Fit and review")
-                fit.hover()
                 page.screenshot(path=work / "clinic-1.png")
                 fit.click()
                 page.get_by_text("Fit ready for review.", exact=True).wait_for()
-                page.add_style_tag(content=css)
-                page.evaluate(words)
-                page.evaluate("""() => {
-                  const left = document.querySelector('.panels section');
-                  const right = left.nextElementSibling;
-                  const title = [...left.querySelectorAll('h3')].find(n => n.textContent === 'Review proposal');
-                  right.replaceChildren(...[title, title.nextElementSibling, title.nextElementSibling.nextElementSibling]);
-                  right.classList.add('proposal');
-                  title.style.marginTop = '0';
+                review = page.get_by_role("heading", name="Review proposal")
+                review.evaluate("""heading => {
+                  heading.scrollIntoView({block: "start"});
+                  window.scrollBy(0, -24);
                 }""")
                 approve = page.get_by_role("button", name="Approve these settings")
-                approve.hover()
                 page.screenshot(path=work / "clinic-2.png")
                 approve.click()
                 page.get_by_text("Settings approved for the Travel profile.", exact=True).wait_for()
-                page.add_style_tag(content=css)
-                page.evaluate(words)
                 page.screenshot(path=work / "clinic-3.png")
                 if json.loads(approved.read_text(encoding="utf-8"))["max_speed_mps"] != 0.8:
                     raise RuntimeError("Approval did not save the Travel speed")

@@ -322,7 +322,11 @@ def stair_frames(work):
 def clinic_frames(work):
     for index, length in enumerate((4, 5, 5), 1):
         with Image.open(work / f"clinic-{index}.png") as screenshot:
-            yield from hold(screenshot.convert("RGB"), length)
+            page = screenshot.convert("RGB")
+            page.thumbnail((WIDTH, HEIGHT), Image.Resampling.LANCZOS)
+            image = Image.new("RGB", (WIDTH, HEIGHT), page.getpixel((0, 0)))
+            image.paste(page, ((WIDTH - page.width) // 2, (HEIGHT - page.height) // 2))
+            yield from hold(image, length)
 
 
 def window_report(work, output):

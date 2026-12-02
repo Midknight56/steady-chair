@@ -45,9 +45,9 @@ The stair shot holds forward input while the live guard stops the chair for
 the drop. A read of the drive state confirms the reason and that the brake
 is on. The shot holds that last pose. The clinic uses 30 seconds from the
 same source recording. It runs a real fit and saves the approved Travel
-profile to a temporary file. The captions are unchanged. The clinic film
-view uses “6,000 readings”, “Reading rate” and “World time” to keep the
-required words off screen.
+profile to a temporary file. The page uses “6,000 readings”, “Reading rate”
+and “Chair time”. The film shows the spectrum and profiles, scrolls to the
+proposal, then shows the approval message.
 
 The [gate card source](../evidence/gate-3-runs.md) records three fresh starts.
 The [doorway numbers](../src/filter/t4-doorway-after.txt) and
