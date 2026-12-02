@@ -15,6 +15,7 @@
 /* One dispatch thread owns the device, sensor socket and expiry pulse. */
 static chair_state_t state = {.braked = 1, .reason = CHAIR_REASON_FILTER_LOST};
 static chair_step_t step;
+static chair_drive_t wanted;
 static timer_t expiry_timer;
 static uint64_t expiry_ns;
 static int world_fd;
@@ -28,69 +29,110 @@ static uint64_t now_ns(void)
 
 static int send_step(void)
 {
-    ++step.tick;
-    step.time_ns += CHAIR_STEP_NS;
-    step.applied = state.applied;
-    if (send(world_fd, &step, sizeof(step), 0) == sizeof(step)) return 0;
-    return errno;
+    chair_step_t next = {.tick = step.tick + 1, .time_ns = step.time_ns + CHAIR_STEP_NS,
+                         .applied = state.applied};
+    ssize_t sent = send(world_fd, &next, sizeof(next), 0);
+    if (sent < 0) return errno;
+    if (sent != sizeof(next)) return EIO;
+    step = next;
+    return 0;
+}
+
+static void update_applied(void)
+{
+    state.braked = expiry_ns == 0 || state.veto.level == CHAIR_VETO_STOP;
+    state.reason = CHAIR_REASON_NONE;
+    if (expiry_ns == 0) state.reason = CHAIR_REASON_FILTER_LOST;
+    else if (state.veto.level != CHAIR_VETO_NONE) state.reason = state.veto.reason;
+
+    state.applied = wanted;
+    if (state.braked) {
+        state.applied = (chair_drive_t){.seq = wanted.seq};
+    } else if (state.veto.level == CHAIR_VETO_SLOW) {
+        state.applied.speed_mps *= 0.5f;
+        state.applied.turn_radps *= 0.5f;
+    }
 }
 
 static void brake(void)
 {
-    state.applied.speed_mps = 0;
-    state.applied.turn_radps = 0;
-    state.applied.valid_ms = 0;
-    state.braked = 1;
-    state.reason = CHAIR_REASON_FILTER_LOST;
-    if (send_step()) perror("send brake");
+    expiry_ns = 0;
+    update_applied();
+    int err = send_step();
+    if (err) fprintf(stderr, "send brake: %s\n", strerror(err));
+}
+
+static void check_expiry(void)
+{
+    if (expiry_ns && now_ns() >= expiry_ns) brake();
 }
 
 static int on_expiry(message_context_t *ctp, int code, unsigned flags, void *handle)
 {
     (void)ctp; (void)code; (void)flags; (void)handle;
-    if (!state.braked && now_ns() >= expiry_ns) brake();
+    check_expiry();
     return 0;
 }
 
 static int on_sensors(select_context_t *ctp, int fd, unsigned flags, void *handle)
 {
     (void)ctp; (void)flags; (void)handle;
+    check_expiry();
     unsigned char buf[sizeof(chair_sensors_t) + 1];
     if (recv(fd, buf, sizeof(buf), 0) == sizeof(chair_sensors_t)) {
         chair_sensors_t reply;
         memcpy(&reply, buf, sizeof(reply));
-        if (reply.seq == step.tick && reply.time_ns == step.time_ns)
+        if (reply.seq == step.tick && reply.time_ns == step.time_ns &&
+            reply.seq != state.sensors.seq && reply.reserved == 0)
             state.sensors = reply;
     }
     return 0;
 }
 
-static int apply(const chair_drive_t *wanted)
+static int send_applied(void)
 {
-    if (!wanted->valid_ms || wanted->valid_ms > CHAIR_MAX_VALID_MS ||
-        !isfinite(wanted->speed_mps) || !isfinite(wanted->turn_radps)) return EINVAL;
-    if (state.sensors.seq != step.tick) return EBUSY;
-    uint64_t received = now_ns();
-    uint64_t deadline = received + (uint64_t)wanted->valid_ms * 1000000;
-    struct itimerspec timer = {.it_value = {.tv_sec = deadline / 1000000000,
-                                            .tv_nsec = deadline % 1000000000}};
-    if (timer_settime(expiry_timer, TIMER_ABSTIME, &timer, NULL) < 0) return errno;
-    state.received_ns = received;
-    expiry_ns = deadline;
-    state.applied = *wanted;
-    state.braked = 0;
-    state.reason = CHAIR_REASON_NONE;
     int err = send_step();
     if (err) brake();
     return err;
 }
 
+static int apply_drive(const chair_drive_t *command)
+{
+    if (!command->valid_ms || command->valid_ms > CHAIR_MAX_VALID_MS ||
+        !isfinite(command->speed_mps) || !isfinite(command->turn_radps)) return EINVAL;
+    if (state.sensors.seq != step.tick) return EBUSY;
+    uint64_t received = now_ns();
+    uint64_t deadline = received + (uint64_t)command->valid_ms * 1000000;
+    struct itimerspec timer = {.it_value = {.tv_sec = deadline / 1000000000,
+                                            .tv_nsec = deadline % 1000000000}};
+    if (timer_settime(expiry_timer, TIMER_ABSTIME, &timer, NULL) < 0) return errno;
+    state.received_ns = received;
+    expiry_ns = deadline;
+    wanted = *command;
+    update_applied();
+    return send_applied();
+}
+
+static int apply_veto(const chair_veto_t *veto)
+{
+    if (veto->level > CHAIR_VETO_STOP || veto->reason > CHAIR_REASON_OPERATOR_STOP)
+        return EINVAL;
+    check_expiry();
+    chair_drive_t previous = state.applied;
+    state.veto = *veto;
+    update_applied();
+    if (previous.speed_mps == state.applied.speed_mps &&
+        previous.turn_radps == state.applied.turn_radps &&
+        previous.valid_ms == state.applied.valid_ms) return 0;
+    return send_applied();
+}
+
 static int device_control(resmgr_context_t *ctp, io_devctl_t *msg, iofunc_ocb_t *ocb)
 {
     int code = msg->i.dcmd;
-    if (code != CHAIR_DCMD_STATE && code != CHAIR_DCMD_DRIVE)
+    if (code != CHAIR_DCMD_STATE && code != CHAIR_DCMD_DRIVE && code != CHAIR_DCMD_VETO)
         return iofunc_devctl_default(ctp, msg, ocb);
-    if (!state.braked && now_ns() >= expiry_ns) brake();
+    check_expiry();
     if (code == CHAIR_DCMD_STATE) {
         if (!(ocb->ioflag & _IO_FLAG_RD)) return EBADF;
         if (msg->i.nbytes != sizeof(state)) return EINVAL;
@@ -100,11 +142,20 @@ static int device_control(resmgr_context_t *ctp, io_devctl_t *msg, iofunc_ocb_t 
         return _RESMGR_PTR(ctp, &msg->o, sizeof(msg->o) + sizeof(state));
     }
     if (!(ocb->ioflag & _IO_FLAG_WR)) return EBADF;
-    if (msg->i.nbytes != sizeof(chair_drive_t)) return EINVAL;
-    chair_drive_t wanted;
-    if (resmgr_msgread(ctp, &wanted, sizeof(wanted), sizeof(msg->i)) != sizeof(wanted))
-        return EINVAL;
-    int err = apply(&wanted);
+    int err;
+    if (code == CHAIR_DCMD_VETO) {
+        chair_veto_t veto;
+        if (msg->i.nbytes != sizeof(veto) ||
+            resmgr_msgread(ctp, &veto, sizeof(veto), sizeof(msg->i)) != sizeof(veto))
+            return EINVAL;
+        err = apply_veto(&veto);
+    } else {
+        chair_drive_t command;
+        if (msg->i.nbytes != sizeof(command) ||
+            resmgr_msgread(ctp, &command, sizeof(command), sizeof(msg->i)) != sizeof(command))
+            return EINVAL;
+        err = apply_drive(&command);
+    }
     if (err) return err;
     memset(&msg->o, 0, sizeof(msg->o));
     return _RESMGR_PTR(ctp, &msg->o, sizeof(msg->o));

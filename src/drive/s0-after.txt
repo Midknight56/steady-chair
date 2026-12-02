@@ -1,0 +1,4 @@
+Waiting for a guest slot
+moving: seq=37 tick=1 wheel=0.500
+braked: seq=37 tick=2 wheel=0.000
+S0 PASS: sample 37 reached the world, sensors returned, drive braked
