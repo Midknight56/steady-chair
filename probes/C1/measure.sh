@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
+source "$(dirname "${BASH_SOURCE[0]}")/../../scripts/lib/qvm.sh"
 
 if [[ $# -lt 2 || $# -gt 3 ]]; then
     echo "usage: bash measure.sh machine output_dir [200|100]" >&2

@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # Source in a test that traps guest_down before calling guest_up.
+source "$(dirname "${BASH_SOURCE[0]}")/qvm.sh"
 guest_owned=0
 guest_backend=
 guest_pid=

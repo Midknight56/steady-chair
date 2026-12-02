@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
+source "$(dirname "${BASH_SOURCE[0]}")/../../scripts/lib/qvm.sh"
 
 if [[ $# != 7 ]]; then
     echo "usage: bash run.sh machine host_port output_dir label rate cycles priority" >&2
