@@ -1,0 +1,19 @@
+test_host (unittest.loader._FailedTest.test_host) ... ERROR
+
+======================================================================
+ERROR: test_host (unittest.loader._FailedTest.test_host)
+----------------------------------------------------------------------
+ImportError: Failed to import test module: test_host
+Traceback (most recent call last):
+  File "/usr/lib/python3.12/unittest/loader.py", line 137, in loadTestsFromName
+    module = __import__(module_name)
+             ^^^^^^^^^^^^^^^^^^^^^^^
+  File "/mnt/d/Projects/qnx-entries/_wt/steady-chair-fc-c1/probes/C1/test_host.py", line 4, in <module>
+    from host import ReplyCapture, joystick_packet
+ModuleNotFoundError: No module named 'host'
+
+
+----------------------------------------------------------------------
+Ran 1 test in 0.000s
+
+FAILED (errors=1)

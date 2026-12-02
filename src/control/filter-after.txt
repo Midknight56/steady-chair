@@ -1,0 +1,4 @@
+Bypass:  0.0% shake reduction,  0.0 ms step delay
+Fixed low pass: 55.2% shake reduction, 35.0 ms step delay
+Adaptive Fourier filter: 97.9% shake reduction,  0.0 ms step delay
+PASS: T1 filter checks
