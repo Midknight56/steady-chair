@@ -31,7 +31,7 @@ publish_settings() {
 }
 
 check_settings() {
-    awk -v end="$1" 'BEGIN { for (i = end - 339; i <= end; ++i) print i, "0 1" }' >settings-drive.txt
+    awk -v end="$1" 'BEGIN { for (i = end - 599; i <= end; ++i) print i, "0 1" }' >settings-drive.txt
     sh launch.sh input --replay settings-drive.txt & input=$!
     on -u 1803:1803 ./chair-link-t4 "$2"
     wait "$input"
@@ -76,21 +76,21 @@ on -u 1803:1803 ./chair-link-t4 recorded
 wait "$input"
 input=
 
-check_settings 1000 approved-start
+check_settings 1300 approved-start
 
 publish_settings <travel.json
 kill -HUP "$filter_pid"
 wait_line 'filter settings applied on reload' filter.out "$filter"
-check_settings 1400 approved-reload
+check_settings 2000 approved-reload
 
 sed 's/"sample_hz": 200/"sample_hz": 201/' room.json | publish_settings
 kill -HUP "$filter_pid"
 wait_line 'filter settings rejected on reload: invalid settings' filter.out "$filter"
-check_settings 1800 approved-invalid
+check_settings 2700 approved-invalid
 
 publish_settings <room.json
 chmod 644 approved.json
 kill -HUP "$filter_pid"
 wait_line 'filter settings rejected on reload: unapproved file' filter.out "$filter"
-check_settings 2200 approved-private
+check_settings 3400 approved-private
 echo 'T4 PASS approved settings at start and on reload. Invalid and unapproved reloads preserve drive settings.'

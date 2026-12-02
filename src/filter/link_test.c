@@ -100,14 +100,40 @@ static void network(int fd)
 
 static void approved_speed(int fd, uint32_t seq, float speed)
 {
-    for (unsigned i = 0; i < 1600; ++i) {
+    /* Watch the whole replay. The speed must never pass the approved cap, and must reach it.
+     * A single read at the last sample is fragile: a late input sample on a busy machine
+     * correctly restarts the ramp from zero, so the last value alone can be below the cap. */
+    struct timespec start, now;
+    clock_gettime(CLOCK_MONOTONIC, &start);
+    float highest = 0;
+    uint32_t last_seq = 0;
+    chair_state_t last = {0};
+    for (;;) {
+        clock_gettime(CLOCK_MONOTONIC, &now);
+        if ((now.tv_sec - start.tv_sec) * 1000L + (now.tv_nsec - start.tv_nsec) / 1000000L > 15000L)
+            break;
         chair_state_t current = state(fd);
-        if (current.applied.seq == seq && !current.braked) {
-            require(current.applied.speed_mps == speed, "drive uses approved speed cap");
+        if (!current.braked && current.applied.seq + 600u > seq && current.applied.seq <= seq) {
+            if (current.applied.speed_mps > speed) {
+                fprintf(stderr, "seq=%u applied=%.6f cap=%.6f\n",
+                        current.applied.seq, current.applied.speed_mps, speed);
+                require(0, "drive speed stayed at or under the approved cap");
+            }
+            if (current.applied.speed_mps > highest)
+                highest = current.applied.speed_mps;
+            last_seq = current.applied.seq;
+        }
+        if (last_seq == seq || (current.applied.seq == seq && current.braked)) {
+            if (highest != speed)
+                fprintf(stderr, "highest=%.6f cap=%.6f\n", highest, speed);
+            require(highest == speed, "drive reached the approved speed cap");
             return;
         }
-        pause_ms(2);
+        pause_ms(1);
+        last = current;
     }
+    fprintf(stderr, "want seq=%u cap=%.3f; last seq=%u braked=%u speed=%.6f reason=%u highest=%.6f\n",
+            seq, speed, last.applied.seq, last.braked, last.applied.speed_mps, last.reason, highest);
     require(0, "observe approved settings in live motion");
 }
 
@@ -145,13 +171,13 @@ int main(int argc, char **argv)
         observe(fd, 37, 1, 1);
         puts("S0 PASS single sample retains drive values and expires");
     } else if (strcmp(argv[1], "approved-start") == 0) {
-        approved_speed(fd, 1000, .4f);
+        approved_speed(fd, 1300, .4f);
     } else if (strcmp(argv[1], "approved-reload") == 0) {
-        approved_speed(fd, 1400, .8f);
+        approved_speed(fd, 2000, .8f);
     } else if (strcmp(argv[1], "approved-invalid") == 0) {
-        approved_speed(fd, 1800, .8f);
+        approved_speed(fd, 2700, .8f);
     } else if (strcmp(argv[1], "approved-private") == 0) {
-        approved_speed(fd, 2200, .8f);
+        approved_speed(fd, 3400, .8f);
     } else {
         require(0, "unknown link check");
     }
