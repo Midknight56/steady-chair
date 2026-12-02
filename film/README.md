@@ -16,7 +16,7 @@ Set `CHAIR_FILM_BROWSER_PYTHON` to reuse a Python environment with Playwright.
 Set `CHAIR_FILM_BROWSER` to use an installed headless browser.
 
 The build uses a fresh QNX guest for each drive. It stops each one after
-capture. The home listens on local UDP port 34106. Its own movie writer
+capture. The home listens on local UDP port 24106. Its own movie writer
 uses a private Windows desktop that never opens on the user's screens.
 The film crops the top banner out of the home footage. It keeps the view
 and readouts from the original recording. The survey checks the windows

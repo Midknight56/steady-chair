@@ -167,13 +167,13 @@ def write_input(path, axes, forward):
 def wait_for_world(process, log):
     deadline = monotonic() + 15
     while monotonic() < deadline:
-        if "world ready 34106" in log.read_text(encoding="utf-8", errors="replace"):
+        if "world ready 24106" in log.read_text(encoding="utf-8", errors="replace"):
             return
         if process.poll() is not None:
             break
         sleep(0.1)
     receipt = log.read_text(encoding="utf-8", errors="replace").strip()
-    raise RuntimeError(f"Home recorder did not open port 34106. {receipt}".strip())
+    raise RuntimeError(f"Home recorder did not open port 24106. {receipt}".strip())
 
 
 def windows_path(path):
@@ -218,8 +218,8 @@ def run_course(work, index, stem, course, mode, drive_input, bridge=None, second
         else:
             with rows.open("w", encoding="ascii") as trace, running(
                 ["stdbuf", "-oL", work / "world", "live", "127.0.0.1", course,
-                 "60000", "34106"], stdout=trace, stderr=subprocess.PIPE, text=True) as world:
-                if read_ready(world.stderr, "Capture world") != "world ready 34106":
+                 "60000", "24106"], stdout=trace, stderr=subprocess.PIPE, text=True) as world:
+                if read_ready(world.stderr, "Capture world") != "world ready 24106":
                     raise RuntimeError("Capture world could not open its local link")
                 status = require_guest("sudo", name, f"cd /tmp/film && sh guest.sh {mode}")
     with rows.open(newline="", encoding="ascii") as source:

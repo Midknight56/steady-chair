@@ -50,7 +50,7 @@ def make_steps(run_dir, live_course, bind, ticks):
     path = shlex.quote(binary)
     command = f"bash sim/home3d/build_world.sh {path} && ./{path}"
     if live_course:
-        command += f" live {shlex.quote(bind)} {live_course} {ticks} 34106"
+        command += f" live {shlex.quote(bind)} {live_course} {ticks} 24106"
     with (run_dir / "steps.csv").open("wb") as output:
         subprocess.run([
             "wsl.exe", "-d", "Ubuntu-24.04", "--", "bash", "-lc", command,

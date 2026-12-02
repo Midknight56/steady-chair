@@ -9,7 +9,7 @@ Run these commands from the guest folder that holds the programs. Copy
 | Guard | `sh launch.sh guard` |
 | Filter | `sh launch.sh filter` |
 | Recorded drive | `sh launch.sh input --replay drive.txt` |
-| Gamepad link | `sh launch.sh input --network 127.0.0.1 39002` |
+| Gamepad link | `sh launch.sh input --network 127.0.0.1 29002` |
 
 Start the drive before the guard and filter. Wait for the filter to be ready
 before starting input. Drive and guard use user ID 0 and group ID 1803. Filter

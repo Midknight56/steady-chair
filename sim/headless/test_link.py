@@ -5,7 +5,7 @@ import sys
 
 
 STEP_NS = 5_000_000
-PORT = 34106
+PORT = 24106
 
 
 def step(tick, speed, turn, time_ns=None):

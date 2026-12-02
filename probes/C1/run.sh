@@ -25,7 +25,7 @@ for file in "$guest_log" "$host_log" "$replies"; do
     fi
 done
 
-QVM_TIMEOUT=660 qvm sudo "$machine" "/tmp/c1-loop 39001 $rate $cycles $priority" >"$guest_log" 2>&1 &
+QVM_TIMEOUT=660 qvm sudo "$machine" "/tmp/c1-loop 29001 $rate $cycles $priority" >"$guest_log" 2>&1 &
 guest_session=$!
 for ((attempt = 0; attempt < 100; attempt++)); do
     if grep -q '^ready ' "$guest_log"; then

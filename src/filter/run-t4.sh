@@ -63,7 +63,7 @@ wait_line 'filter settings applied at start' filter.out "$filter" || {
 filter_pid=$(sed -n 's/^filter settings process //p' filter.out)
 [ "$filter_pid" -gt 1 ]
 wait_line 'filter ready' filter.out "$filter"
-sh launch.sh input --network 127.0.0.1 39002 >input.out 2>&1 & input=$!
+sh launch.sh input --network 127.0.0.1 29002 >input.out 2>&1 & input=$!
 wait_line 'input ready' input.out "$input"
 on -u 1803:1803 ./chair-link-t4 network
 kill "$input"

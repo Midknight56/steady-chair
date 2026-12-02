@@ -35,7 +35,7 @@ sh launch.sh guard >guard.out 2>&1 & guard=$!
 wait_line 'guard ready' guard.out "$guard"
 sh launch.sh filter >filter.out 2>&1 & filter=$!
 wait_line 'filter ready' filter.out "$filter"
-sh launch.sh input --network 127.0.0.1 39026 >input.out 2>&1 & input=$!
+sh launch.sh input --network 127.0.0.1 29026 >input.out 2>&1 & input=$!
 wait_line 'input ready' input.out "$input"
 
 case "$fault" in
