@@ -11,7 +11,7 @@ Steady Chair smooths joystick shake from hand tremor and uses a separate guard t
 
 **Potential Impact.** In a clinician survey, 40 percent of power wheelchair patients were reported to find steering and maneuvering difficult or impossible. The survey covered all control types. [Check it](../../README.md#judging-criteria-at-a-glance)
 
-**Innovation & AI Creativity.** We paired a filter that adapts to the strongest shake with a separate guard that can stop motion. In bench replays of recordings set aside from tuning, the adaptive filter cut shake by 57.08 percent at the median. [Check it](../../bench/report.md)
+**Innovation & AI Creativity.** We paired a filter that adapts to the strongest shake with a separate guard that can stop motion. In bench replays of drives set aside from tuning, the adaptive filter removed 57.08 percent of the tremor band shake from the joystick signal at the median. [Check it](../../bench/report.md)
 
 ## In short
 
@@ -38,6 +38,10 @@ The controller ran on QNX in QEMU, a virtual machine. The chair, drop and tilt s
 The drive watches its link to the filter. If the input process exits, the drive brakes and reports loss of that filter link. Old sensor readings can also cause a stop when there is no drop in front of the chair. [Test limits](../../README.md#honest-limits)
 
 ## What we learned
+
+Two numbers measure different things. The 57.08 percent is tremor band shake removed from the joystick signal by the adaptive filter on 43 held out drives. The film's "about a third" is the chair's sideways wobble in an 815 mm doorway with the fixed low pass filter, from 2.171 mm to 1.380 mm. [Bench report](../../bench/report.md) [Doorway results](../../src/filter/t4-doorway-after.txt)
+
+The product starts with the adaptive filter. On the held out drives it removed 2.42 percentage points more shake than the fixed low pass filter, its worst path error was 21.57 mm smaller, and it followed a new command sooner. The fixed low pass filter did better on doorway wobble (1.380 mm against 1.509 mm), so it stays as the other profile a clinician can choose. [Bench report](../../bench/report.md)
 
 Less wobble in the doorway did not lead to a meaningful drop in wall hits. The recordings measure finger motion at rest. We chose how to scale them to joystick travel. [Test limits](../../README.md#honest-limits) [Bench report](../../bench/report.md)
 
