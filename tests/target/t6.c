@@ -14,7 +14,7 @@
 #include <time.h>
 #include <unistd.h>
 
-#define TEST_INPUT_PORT 29026
+#define TEST_INPUT_PORT 19026
 #define TEST_INPUT_VALID_MS 80u
 
 static const char *test = "setup";

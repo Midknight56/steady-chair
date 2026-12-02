@@ -45,7 +45,7 @@ if [[ ! $info =~ ssh_port=([0-9]+) ]]; then
     exit 1
 fi
 host_port=$((BASH_REMATCH[1] + 4))
-printf '%s\n' "hostfwd_add net0 udp:127.0.0.1:$host_port-:29001" |
+printf '%s\n' "hostfwd_add net0 udp:127.0.0.1:$host_port-:19001" |
     nc -U -q 1 "$monitor" >"$output/forward.log"
 ss -H -lun "sport = :$host_port" | tee "$output/udp-listener.log"
 if ! grep -Fq "127.0.0.1:$host_port" "$output/udp-listener.log"; then
