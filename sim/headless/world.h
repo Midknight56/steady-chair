@@ -1,0 +1,17 @@
+#ifndef CHAIR_WORLD_H
+#define CHAIR_WORLD_H
+#include "chair_msgs.h"
+
+typedef struct chair_world chair_world_t;
+typedef struct { double x_m, y_m, heading_rad; } chair_pose_t;
+
+/* Load a fresh course at time zero. Return zero or an errno value. */
+int chair_world_load(chair_world_t **out, const char *course, uint32_t seed, uint64_t dt_ns);
+void chair_world_free(chair_world_t *world);
+/* Tick starts at one. Each successful step advances the clock by dt_ns. */
+int chair_world_step(chair_world_t *world, const chair_step_t *step);
+chair_sensors_t chair_world_sensors(const chair_world_t *world);
+chair_pose_t chair_world_pose(const chair_world_t *world);
+uint32_t chair_world_wall_hits(const chair_world_t *world);
+uint32_t chair_world_falls(const chair_world_t *world);
+#endif

@@ -1,0 +1,5 @@
+test_contracts
+15 checks, 0 failures
+test_world
+9 checks, 0 failures
+fixture steps=2 moving=0.500 stopped=0.000
