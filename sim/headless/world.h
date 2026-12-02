@@ -5,10 +5,11 @@
 typedef struct chair_world chair_world_t;
 typedef struct { double x_m, y_m, heading_rad; } chair_pose_t;
 
-/* Load a fresh course at time zero. Return zero or an errno value. */
+/* Load stub, doorway, stair, kerb or ramp at tick zero. Return zero or errno.
+ * Courses with geometry take a fixed step of at most 100 ms. */
 int chair_world_load(chair_world_t **out, const char *course, uint32_t seed, uint64_t dt_ns);
 void chair_world_free(chair_world_t *world);
-/* Tick starts at one. Each successful step advances the clock by dt_ns. */
+/* Each accepted command advances one tick and dt_ns. A rejection changes no state. */
 int chair_world_step(chair_world_t *world, const chair_step_t *step);
 chair_sensors_t chair_world_sensors(const chair_world_t *world);
 chair_pose_t chair_world_pose(const chair_world_t *world);
