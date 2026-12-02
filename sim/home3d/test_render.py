@@ -5,6 +5,7 @@ import csv
 import json
 import math
 from pathlib import Path
+from statistics import median
 import subprocess
 import sys
 
@@ -79,6 +80,54 @@ def check_world(run_dir):
     return steps
 
 
+def stair_brightness(frame, point):
+    # Project into the planned stair shot and sample a five pixel square.
+    eye = (8.0, 4.0, 4.5)
+    target = (3.2, 0.12, -2.0)
+    back = tuple(a - b for a, b in zip(eye, target))
+    length = math.hypot(*back)
+    bx, by, bz = (axis / length for axis in back)
+    horizontal = math.hypot(bx, bz)
+    right = (bz / horizontal, 0, -bx / horizontal)
+    up = (-bx * by / horizontal, horizontal, -bz * by / horizontal)
+    offset = tuple(a - b for a, b in zip(point, target))
+    scale = HEIGHT / 4.6
+    x = round(WIDTH / 2 + scale * sum(a * b for a, b in zip(right, offset)))
+    y = round(HEIGHT / 2 - scale * sum(a * b for a, b in zip(up, offset)))
+    require(2 <= x < WIDTH - 2 and 88 <= y < 444, "stair stop probe is outside the scene")
+    samples = []
+    for row in range(y - 2, y + 3):
+        for col in range(x - 2, x + 3):
+            pos = (row * WIDTH + col) * 3
+            red, green, blue = frame[pos:pos + 3]
+            samples.append(0.2126 * red + 0.7152 * green + 0.0722 * blue)
+    return median(samples)
+
+
+def check_stair_drop(frame, edge):
+    # Check three unobstructed places across the stair width.
+    edge_contrasts = []
+    drop_contrasts = []
+    for z in (-1.55, -1.2, -0.85):
+        landing = stair_brightness(frame, (edge - 0.20, 0, z))
+        strip = stair_brightness(frame, (edge - 0.045, 0.003, z))
+        contrast = landing - strip
+        require(contrast >= 45,
+                f"stair stop: edge contrast {contrast:.1f}/255, need at least 45")
+        edge_contrasts.append(contrast)
+        for step in range(3):
+            x = edge + step * 0.38
+            height = -0.20 * step
+            riser = stair_brightness(frame, (x, height - 0.10, z))
+            tread = stair_brightness(frame, (x + 0.19, height - 0.20, z))
+            contrast = tread - riser
+            require(contrast >= 35,
+                    f"stair stop: drop {step + 1} contrast {contrast:.1f}/255, need at least 35")
+            drop_contrasts.append(contrast)
+    print(f"PASS: stair edge contrast {min(edge_contrasts):.1f}/255 (need 45). "
+          f"Three drops {min(drop_contrasts):.1f}/255 (need 35).")
+
+
 def check_movie(run_dir, steps):
     movie = run_dir / "chair.avi"
     streams = json.loads(subprocess.check_output([
@@ -116,6 +165,8 @@ def check_movie(run_dir, steps):
         require(len(points) >= 100, f"frame {index + 1}: no visible chair shell")
         centers[indices[index]] = tuple(sum(point[axis] for point in points) / len(points)
                                         for axis in (0, 1))
+        if indices[index] == ("stair", 1):
+            check_stair_drop(frame, float(steps[index]["edge_x"]))
     for course in COURSES:
         require(math.dist(centers[course, 0], centers[course, 1]) > 28,
                 f"{course}: the chair did not move in the picture")
