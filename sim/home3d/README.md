@@ -20,7 +20,9 @@ The demo runs the same C world and guard as the headless tests. It advances
 the world by 5 ms per command and records every eighth step. The room uses
 metres. Positive world y maps to negative Godot z. The guard reads the last
 sensor sample and applies its decision to the next command. The stair shot
-keeps requesting forward speed after the guard stops the chair.
+keeps requesting forward speed after the guard stops the chair. The first
+drop starts at the edge reported by the sensors. Two more drops and the
+floor below complete the stairs in the film.
 
 The movie writer runs on a private Windows desktop. The launcher keeps that
 desktop inactive. It moves the one pixel window clear of the monitors before
@@ -51,3 +53,11 @@ Render any prior trace again with `--steps` and the path to its `steps.csv`.
 hold the clip checks. [Window samples](render-windows.csv) record the private
 desktop. [Link before](link-before.txt) and [link after](link-after.txt) hold
 the host packet checks.
+
+[Stair capture before](3-I2-before.txt) and [stair capture after](3-I2-after.txt)
+record the stop frame check. At three places across the stair width, the
+landing must be at least 45 brightness levels above the edge strip on a
+scale from 0 to 255. Each tread and the floor below must be at least 35
+levels above the vertical face directly above it. Each sample is the
+median brightness of a square five pixels wide. [Stair window samples](3-I2-windows.csv)
+record the final capture.

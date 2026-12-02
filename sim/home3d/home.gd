@@ -12,6 +12,9 @@ const WHITE := Color("#f5ecdc")
 const SOFT := Color("#b8cec6")
 const AMBER := Color("#ffc06c")
 const GREEN := Color("#8fe1bb")
+const STAIR_RISE := 0.20
+const STAIR_RUN := 0.38
+const STAIR_DROPS := 3
 const TITLES := {"doorway": "Through the doorway", "ramp": "Up the ramp", "stair": "At the stair top", "kerb": "At the kerb"}
 
 var rows: Array[PackedStringArray] = []
@@ -188,10 +191,7 @@ func build_lighting() -> void:
 	add_child(sun)
 	camera = Camera3D.new()
 	camera.projection = Camera3D.PROJECTION_ORTHOGONAL
-	camera.size = 7.5
 	add_child(camera)
-	camera.position = Vector3(5.1, 6.4, 6.4)
-	camera.look_at(Vector3(3.0, 0.15, -2.1))
 
 
 func build_room(edge: float) -> void:
@@ -200,7 +200,12 @@ func build_room(edge: float) -> void:
 		room.queue_free()
 	room = Node3D.new()
 	add_child(room)
-	box(room, Vector3(20, 0.08, 16), Vector3(3, -0.56, -2), Color("#344b47"))
+	var stair := course == "stair"
+	camera.size = 4.6 if stair else 7.5
+	camera.position = Vector3(8.0, 4.0, 4.5) if stair else Vector3(5.1, 6.4, 6.4)
+	camera.look_at(Vector3(3.2, 0.12, -2.0) if stair else Vector3(3.0, 0.15, -2.1))
+	var ground_y := -0.78 if stair else -0.56
+	box(room, Vector3(20, 0.08, 16), Vector3(3, ground_y, -2), Color("#344b47"))
 	if course == "ramp":
 		slab(0, 2, 0)
 		slab(4, 6, 0.4)
@@ -215,14 +220,13 @@ func build_room(edge: float) -> void:
 		geometry["ramp_start_x"] = slope.polygon[1].x
 		geometry["ramp_end_x"] = slope.polygon[2].x
 		geometry["ramp_rise"] = slope.polygon[2].y - slope.polygon[1].y
-	elif course in ["stair", "kerb"]:
-		var drop := 0.20 if course == "stair" else 0.10
-		var landing := slab(0, edge, 0)
-		var lower := slab(edge, 6, -drop, Color("#8d826b"))
+	elif stair:
+		build_stair(edge)
+	elif course == "kerb":
+		var drop := 0.10
+		slab(0, edge, 0)
+		slab(edge, 6, -drop, Color("#8d826b"))
 		box(room, Vector3(0.005, drop, 4), Vector3(edge, -drop / 2, -2), WOOD)
-		if course == "stair":
-			geometry["stair_drop"] = surface_height(landing) - surface_height(lower)
-			geometry["stair_edge_x"] = landing.position.x + landing.mesh.get_aabb().size.x / 2
 		box(room, Vector3(0.035, 0.005, 4), Vector3(edge - 0.019, 0.003, -2), AMBER)
 	else:
 		slab(0, 6, 0)
@@ -246,9 +250,26 @@ func build_room(edge: float) -> void:
 			beams.append(beam)
 
 
-func slab(start: float, end: float, height: float, tint: Color = FLOOR) -> MeshInstance3D:
+func build_stair(edge: float) -> void:
+	var landing := slab(0, edge, 0, FLOOR, -0.74)
+	box(room, Vector3(0.09, 0.004, 4), Vector3(edge - 0.045, 0.001, -2), DARK)
+	baseboard(0, edge, 0)
+	for index in range(STAIR_DROPS):
+		var start := edge + STAIR_RUN * index
+		var height := -STAIR_RISE * (index + 1)
+		var bottom := index == STAIR_DROPS - 1
+		var end := 6.0 if bottom else start + STAIR_RUN
+		var surface := slab(start, end, height, Color("#9ea899") if bottom else FLOOR, -0.74)
+		box(room, Vector3(0.008, STAIR_RISE, 4), Vector3(start + 0.004, height + STAIR_RISE / 2, -2), Color("#47362a"))
+		baseboard(start, end, height)
+		if index == 0:
+			geometry["stair_drop"] = surface_height(landing) - surface_height(surface)
+	geometry["stair_edge_x"] = landing.position.x + landing.mesh.get_aabb().size.x / 2
+
+
+func slab(start: float, end: float, height: float, tint: Color = FLOOR, underside: float = -0.45) -> MeshInstance3D:
 	var middle := (start + end) / 2
-	var depth := height + 0.45
+	var depth := height - underside
 	var block := box(room, Vector3(end - start, depth, 4), Vector3(middle, height - depth / 2, -2), tint)
 	for index in range(1, 8):
 		box(room, Vector3(end - start, 0.002, 0.008), Vector3(middle, height + 0.001, -index * 0.5), WOOD)
@@ -260,10 +281,17 @@ func surface_height(piece: MeshInstance3D) -> float:
 	return piece.position.y + piece.mesh.get_aabb().size.y / 2
 
 
+func baseboard(start: float, end: float, height: float) -> void:
+	box(room, Vector3(end - start, 0.18, 0.075), Vector3((start + end) / 2, height + 0.09, -3.96), TRIM)
+
+
 func furnish_room() -> void:
-	box(room, Vector3(6.16, 2.45, 0.14), Vector3(3, 0.825, -4.07), WALL)
+	if course == "stair":
+		box(room, Vector3(6.16, 2.79, 0.14), Vector3(3, 0.655, -4.07), WALL)
+	else:
+		box(room, Vector3(6.16, 2.45, 0.14), Vector3(3, 0.825, -4.07), WALL)
+		box(room, Vector3(6, 0.18, 0.075), Vector3(3, -0.02, -3.96), TRIM)
 	box(room, Vector3(0.13, 2.45, 4), Vector3(-0.065, 0.825, -2), WALL)
-	box(room, Vector3(6, 0.18, 0.075), Vector3(3, -0.02, -3.96), TRIM)
 	box(room, Vector3(0.06, 0.18, 4), Vector3(0.03, 0.08, -2), TRIM)
 	for index in range(3):
 		var x := 1.0 + index * 0.56
@@ -271,8 +299,10 @@ func furnish_room() -> void:
 		box(room, Vector3(0.34, 0.51, 0.012), Vector3(x, 1.36, -3.939), Color("#eee4ce"))
 		box(room, Vector3(0.23, 0.17, 0.015), Vector3(x, 1.32, -3.929), Color("#778c79"))
 	var floor_height := 0.4 if course == "ramp" else 0.0
-	if course in ["stair", "kerb"]:
-		floor_height = -0.20 if course == "stair" else -0.10
+	if course == "stair":
+		floor_height = -STAIR_RISE * STAIR_DROPS
+	elif course == "kerb":
+		floor_height = -0.10
 	box(room, Vector3(0.83, 0.56, 0.36), Vector3(5.24, floor_height + 0.28, -3.77), TRIM)
 	box(room, Vector3(0.87, 0.045, 0.38), Vector3(5.24, floor_height + 0.58, -3.77), WOOD)
 	tube(room, 0.095, 0.17, Vector3(5.43, floor_height + 0.68, -3.77), Color("#bd8062"))

@@ -1,0 +1,2 @@
+PASS: 280 frames match world steps. Doorway crossing, ramp pitch and stair stop.
+FAIL: stair stop: edge contrast -0.9/255, need at least 45
