@@ -81,7 +81,7 @@ static void network(int fd)
 {
     int sock = socket(AF_INET, SOCK_DGRAM, 0);
     require(sock >= 0, "open gamepad socket");
-    struct sockaddr_in to = {.sin_family = AF_INET, .sin_port = htons(39002),
+    struct sockaddr_in to = {.sin_family = AF_INET, .sin_port = htons(29002),
                              .sin_addr.s_addr = htonl(INADDR_LOOPBACK)};
     chair_joy_t joy = {.type = CHAIR_JOY_MSG, .seq = 530, .y = .65f,
                        .source = CHAIR_SOURCE_NETWORK, .valid_ms = 120};
