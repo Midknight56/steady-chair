@@ -1,42 +1,58 @@
 ﻿# Steady Chair
 
-__ONE_LINE__
+A power wheelchair controller on QNX 8.0 that smooths hand tremor out of the joystick and stops the chair before a stair edge or a kerb.
 
 ## Judging criteria at a glance
 
-**Technological Implementation.** __PROOF__ (files: __FILES__)
+**Technological Implementation.** Five QNX processes talk by messages. The filter loop runs at 200 Hz. The drive is a resource manager at `/dev/chair/drive` that brakes by itself when fresh commands stop. A separate guard runs at a higher priority than the filter (40 against 20) and can only slow or stop the chair, through its own path `/dev/chair/guard`. In 10,000 random approaches to a stair top and a kerb, the guard held every stop: 0 falls. With the guard off, the same approaches gave 10,000 falls. The whole test gate passed 8 of 8, three times in a row from clean builds. Check it: [guard test output](src/guard/t5-after.txt), [drive](src/drive/main.c), [guard](src/guard/main.c), [gate run](evidence/gate-20261202-140003.md).
 
-**Design.** __PROOF__
+**Design.** A clinic page shows the user's tremor spectrum. It runs a 30 second fit of the filter on a recorded drive, offers a Room profile and a Travel profile, and shows a drive report. The clinician approves the settings. The live controller loads them at start and on reload, and it refuses a file that is invalid or not approved. A 3D home shows the chair through a doorway, up a ramp, and stopping at a stair top. Check it: [clinic page](src/clinic/clinic.py), [settings check](src/filter/settings.c), [3D home](sim/home3d/README.md).
 
-**Potential Impact.** __PROOF__ (sources: __SOURCES__)
+**Potential Impact.** Clinicians report that 40 % of their power wheelchair patients find steering and maneuvering difficult or impossible (a survey of 200 clinicians, all control types: [Fehr, Langbein and Skaar, 2000](https://pubmed.ncbi.nlm.nih.gov/10917267/)). Tremor makes the joystick shake. A wheelchair needs a stop that never waits behind other work, so a real time base with a priority guard and a dead man drive fits the job. Check it: [plan of the controller](DESIGN.md).
 
-**Innovation & AI Creativity.** __PROOF__
+**Innovation & AI Creativity.** The one published wheelchair test of an adaptive tremor filter found no gain in driving ([Dicianno and others, 2009](https://pubmed.ncbi.nlm.nih.gov/19533540/)). So we built a bench instead of a claim. It replays 101 real rest tremor recordings through no filter, a fixed low pass filter and an adaptive filter, and tunes on one group of people and reports on the others. On the 43 held out recordings, the adaptive filter cut 57.08 % of the shake at the median, with no step delay. Its worst path error was 37.46 mm, against 59.03 mm for the low pass filter. A proposal step reads the tremor peak from 30 seconds of driving and suggests settings; plain code keeps them inside fixed limits, and the clinician approves them. Check it: [bench report](bench/report.md), [doorway results](src/filter/t4-doorway-after.txt).
 
 ## In short
 
-__WHO__ has __PROBLEM__. This project __WHAT__, on QNX 8.0. __KEY_NUMBER__.
+People with hand tremor who drive a power wheelchair fight a joystick that shakes. Steady Chair filters the shake, limits speed and turning to a profile the clinician approved, and stops the chair before a drop, on QNX 8.0. In a narrow 815 mm doorway, the filters cut side to side wobble by about a third (2.171 mm with no filter, 1.380 mm low pass, 1.509 mm adaptive).
 
 ## Run it
 
-QNX SDP 8.0, the QNX 8.0 quick start image for QEMU (x86_64), the qcc toolchain. Full steps: [BUILD.md](BUILD.md).
+Ubuntu 24.04 in WSL, the QNX SDP 8.0 kit for x86_64, and the QNX 8.0 quick start image for QEMU. Full steps: [BUILD.md](BUILD.md).
 
 ```bash
 source ~/qnx800/qnxsdp-env.sh
 ./scripts/build.sh
-./scripts/run-qemu.sh /path/to/quickstart/output
-./scripts/gate.sh
+make test
+bash scripts/gate.sh
 ```
+
+The gate starts a fresh QNX test machine for each test, stops it after, and writes a table under `evidence/`.
 
 ## Check it
 
 | Claim | Where to look |
 | --- | --- |
-| __CLAIM__ | `__PATH__` |
+| Guard: 0 falls in 10,000 approaches, 10,000 falls with the guard off | `src/guard/t5-after.txt` |
+| Drive brakes when commands stop | `src/drive/t3-after.txt` |
+| Frozen sensors, a killed filter and a killed input all brake the chair | `tests/target/t6-after.txt` |
+| The filter's account can drive but is refused on the guard path | `tests/target/t6-after.txt` |
+| Gate 8 of 8, three runs in a row | `evidence/gate-20261202-140003.md`, `evidence/gate-20261202-140433.md`, `evidence/gate-20261202-140842.md` |
+| Shake cut, step delay and path error on 101 real recordings | `bench/report.md` |
+| Doorway wall hits, clearance and wobble per filter | `src/filter/t4-doorway-after.txt` |
+| Approved settings load live; bad files are refused | `src/filter/t4-settings-after.txt` |
 
 ## Honest limits
 
-__LIMITS__
+- Research prototype, not a medical device. It has not driven a real chair or a real person.
+- It runs on QNX 8.0 in QEMU, with a simulated chair, simulated drop and tilt sensors, and a simulated home.
+- The tremor recordings are finger motion at rest. Their scale to joystick travel is our choice, written in the bench report.
+- The filters cut wobble. They do not cut wall hits in any useful way: at 815 mm, 4,396 hits with no filter, 4,410 low pass, 4,377 adaptive.
+- When the input process dies, the drive reports that the filter link was lost, because it watches one link. The chair still brakes.
+- A sensor reading older than 50 ms stops the chair. On a busy test machine a pause of up to 68.1 ms was seen, so the chair can stop with no hazard in front of it. It never rolls on old data.
+
+Source data: [PhysioNet tremordb 1.0.0](https://physionet.org/content/tremordb/1.0.0/) · [Licence](https://physionet.org/content/tremordb/view-license/1.0.0/)
 
 ## Licence
 
-__LICENCE__. See [LICENSE](LICENSE).
+Apache 2.0. See [LICENSE](LICENSE).
