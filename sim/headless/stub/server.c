@@ -2,24 +2,42 @@
 #include <arpa/inet.h>
 #include <errno.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <sys/socket.h>
 #include <unistd.h>
 
 int main(int argc, char **argv)
 {
-    const char *bind_ip = argc == 2 ? argv[1] : "127.0.0.1";
+    const char *bind_ip = argc >= 2 ? argv[1] : "127.0.0.1";
+    const char *course = argc >= 3 ? argv[2] : "stub";
+    unsigned long seed = 42;
+    if (argc == 4) {
+        const char *value = argv[3];
+        if (!*value || value[strspn(value, "0123456789")] != '\0')
+            return 2;
+        errno = 0;
+        seed = strtoul(value, NULL, 10);
+        if (errno || seed > UINT32_MAX)
+            return 2;
+    }
     struct sockaddr_in local = {.sin_family = AF_INET, .sin_port = htons(CHAIR_WORLD_PORT)};
-    if (argc > 2 || inet_pton(AF_INET, bind_ip, &local.sin_addr) != 1)
+    if (argc > 4 || inet_pton(AF_INET, bind_ip, &local.sin_addr) != 1)
         return 2;
+    chair_world_t *world;
+    int error = chair_world_load(&world, course, (uint32_t)seed, CHAIR_STEP_NS);
+    if (error) {
+        fprintf(stderr, "world course: %s\n", strerror(error));
+        return 2;
+    }
     int fd = socket(AF_INET, SOCK_DGRAM, 0);
     if (fd < 0 || bind(fd, (struct sockaddr *)&local, sizeof(local)) < 0) {
         perror("world socket");
+        if (fd >= 0)
+            close(fd);
+        chair_world_free(world);
         return 1;
     }
-    chair_world_t *world;
-    if (chair_world_load(&world, "stub", 42, CHAIR_STEP_NS))
-        return 1;
     setvbuf(stdout, NULL, _IOLBF, 0);
     puts("world ready");
     chair_step_t previous = {0};
@@ -31,7 +49,7 @@ int main(int argc, char **argv)
         if (n < 0) {
             if (errno == EINTR) continue;
             perror("world receive");
-            return 1;
+            break;
         }
         if ((size_t)n != sizeof(previous))
             continue;
@@ -47,4 +65,7 @@ int main(int argc, char **argv)
         if (sendto(fd, &sensors, sizeof(sensors), 0, (struct sockaddr *)&peer, len) < 0)
             perror("world reply");
     }
+    close(fd);
+    chair_world_free(world);
+    return 1;
 }

@@ -1,0 +1,7 @@
+Host
+T2 PASS: replay, seed variation, wheels, doorway, wall, stair, kerb and ramp
+Link PASS: length, tick, time, wheel reply and duplicate handling
+
+Guest
+T2 PASS: replay, seed variation, wheels, doorway, wall, stair, kerb and ramp
+S0 PASS: sample 37 reached the world, sensors returned, drive braked
