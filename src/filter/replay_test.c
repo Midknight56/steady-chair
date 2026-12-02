@@ -7,6 +7,9 @@
 #include <stdlib.h>
 #include <string.h>
 
+/* Doorway measurement provided by the simulation. */
+double chair_world_doorway_clearance_m(const chair_world_t *world);
+
 static void require(int ok, const char *message)
 {
     if (!ok) {
@@ -109,9 +112,11 @@ static double *read_recording(unsigned count)
 typedef struct {
     uint32_t hits;
     unsigned passes;
+    double clearance_mm, wobble_mm;
 } replay_result_t;
 
-static replay_result_t replay(unsigned kind, unsigned seed, const double *samples, unsigned count)
+static replay_result_t replay(unsigned kind, unsigned seed, const double *samples, unsigned count,
+                              const char *course)
 {
     const unsigned steps = count * CHAIR_LOOP_HZ / RECORD_HZ;
     const uint64_t start = 1000 * CHAIR_STEP_NS;
@@ -119,7 +124,9 @@ static replay_result_t replay(unsigned kind, unsigned seed, const double *sample
     chair_world_t *world;
     unsigned passed = 0;
     require(chair_loop_init(&loop, kind, start) == 0, "start replay loop");
-    require(chair_world_load(&world, "doorway", seed, CHAIR_STEP_NS) == 0, "load doorway");
+    require(chair_world_load(&world, course, seed, CHAIR_STEP_NS) == 0, "load doorway");
+    double min_y = chair_world_pose(world).y_m;
+    double max_y = min_y;
     for (unsigned i = 0; i < steps; ++i) {
         const uint64_t now = start + (i + 1) * CHAIR_STEP_NS;
         const double position = (double)i * RECORD_HZ / CHAIR_LOOP_HZ;
@@ -133,12 +140,19 @@ static replay_result_t replay(unsigned kind, unsigned seed, const double *sample
         require(chair_loop_tick(&loop, now, &step.applied) == 0 &&
                 step.applied.seq == joy.seq, "drive one command per replay tick");
         require(chair_world_step(world, &step) == 0, "advance world exactly once");
+        chair_pose_t pose = chair_world_pose(world);
+        if (!passed && i >= 2 * CHAIR_LOOP_HZ && i < 9 * CHAIR_LOOP_HZ) {
+            min_y = fmin(min_y, pose.y_m);
+            max_y = fmax(max_y, pose.y_m);
+        }
         /* The doorway is at x = 3 m and the body radius is 0.40 m. */
-        passed |= chair_world_pose(world).x_m >= 3.40;
+        passed |= pose.x_m >= 3.40;
         chair_loop_commit(&loop, &step.applied);
     }
     require(chair_world_sensors(world).time_ns == steps * CHAIR_STEP_NS, "fixed course clock");
-    replay_result_t result = {chair_world_wall_hits(world), passed};
+    replay_result_t result = {chair_world_wall_hits(world), passed,
+                              1000 * chair_world_doorway_clearance_m(world),
+                              1000 * (max_y - min_y)};
     chair_world_free(world);
     chair_loop_destroy(&loop);
     return result;
@@ -160,20 +174,27 @@ int main(int argc, char **argv)
         return 0;
     }
 
-    require(argc == 4 && strcmp(argv[1], "--course") == 0,
-            "use --course SAMPLE_COUNT SEED_COUNT with a recording on standard input");
+    require((argc == 4 || argc == 5) && strcmp(argv[1], "--course") == 0,
+            "use --course SAMPLE_COUNT SEED_COUNT [doorway|doorway-narrow] with a recording on standard input");
+    const char *course = argc == 5 ? argv[4] : "doorway";
+    require(strcmp(course, "doorway") == 0 || strcmp(course, "doorway-narrow") == 0,
+            "choose a doorway course");
     const unsigned count = read_count(argv[2], 9 * RECORD_HZ, UINT32_MAX / CHAIR_LOOP_HZ);
     const unsigned seeds = read_count(argv[3], 1, 1024);
     double *samples = read_recording(count);
     for (unsigned kind = CHAIR_FILTER_NONE; kind <= CHAIR_FILTER_ADAPTIVE; ++kind) {
         uint64_t hits = 0;
         unsigned passes = 0;
+        double clearance_mm = INFINITY, sum_wobble_mm = 0;
         for (unsigned seed = 0; seed < seeds; ++seed) {
-            const replay_result_t run = replay(kind, seed, samples, count);
+            const replay_result_t run = replay(kind, seed, samples, count, course);
             hits += run.hits;
             passes += run.passes;
+            clearance_mm = fmin(clearance_mm, run.clearance_mm);
+            sum_wobble_mm += run.wobble_mm;
         }
-        printf("%u %llu %u\n", kind, (unsigned long long)hits, passes);
+        printf("%u %llu %u %.9f %.9f\n", kind, (unsigned long long)hits, passes,
+               clearance_mm, sum_wobble_mm / seeds);
     }
     free(samples);
     return 0;

@@ -34,6 +34,22 @@ void chair_loop_destroy(chair_loop_t *loop)
     chair_filter_free(loop->filter);
 }
 
+int chair_loop_apply_settings(chair_loop_t *loop, const chair_filter_settings_t *settings)
+{
+    chair_drive_t drive;
+    int err = chair_shape_drive(settings, (chair_axes_t){0}, &loop->previous, 0, 0, &drive);
+    if (err)
+        return err;
+    chair_filter_t *fresh;
+    err = chair_filter_init(&fresh, settings);
+    if (err)
+        return err;
+    chair_filter_free(loop->filter);
+    loop->filter = fresh;
+    loop->settings = *settings;
+    return 0;
+}
+
 int chair_loop_accept(chair_loop_t *loop, const chair_joy_t *sample, uint64_t now)
 {
     if (!chair_joy_valid(sample) || sample->capture_ns > now)

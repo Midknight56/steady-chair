@@ -22,6 +22,8 @@ typedef struct {
 
 int chair_joy_valid(const chair_joy_t *sample);
 int chair_loop_init(chair_loop_t *loop, unsigned kind, uint64_t now);
+int chair_settings_read(const char *path, chair_filter_settings_t *settings);
+int chair_loop_apply_settings(chair_loop_t *loop, const chair_filter_settings_t *settings);
 void chair_loop_destroy(chair_loop_t *loop);
 int chair_loop_accept(chair_loop_t *loop, const chair_joy_t *sample, uint64_t now);
 /* EAGAIN means that no command is due or no fresh sample remains. */

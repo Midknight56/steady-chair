@@ -1,0 +1,16 @@
+F
+======================================================================
+FAIL: test_clearance_and_wobble (src.filter.test_course.DoorwayTest.test_clearance_and_wobble)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/mnt/d/Projects/qnx-entries/_wt/steady-chair-3-E3/src/filter/test_course.py", line 20, in test_clearance_and_wobble
+    wide = course("doorway", straight)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/mnt/d/Projects/qnx-entries/_wt/steady-chair-3-E3/src/filter/test_course.py", line 12, in course
+    raise AssertionError(result.stderr.strip())
+AssertionError: T4 FAIL use --course SAMPLE_COUNT SEED_COUNT with a recording on standard input
+
+----------------------------------------------------------------------
+Ran 1 test in 0.010s
+
+FAILED (failures=1)

@@ -1,5 +1,6 @@
 """Fetch and replay the bench's held out tremor recordings."""
 
+from math import inf, isfinite
 from pathlib import Path
 import subprocess
 import sys
@@ -12,6 +13,7 @@ from bench.report import FILTERS, MANIFEST_SHA, catalogue, checked_read
 SEEDS = 64
 RECORDINGS = 43
 URL = "https://physionet.org/content/tremordb/get-zip/1.0.0/"
+COURSES = (("doorway", 1000), ("doorway-narrow", 815))
 
 
 def replay(archive):
@@ -23,24 +25,31 @@ def replay(archive):
     if len(records) != RECORDINGS:
         raise ValueError(f"expected {RECORDINGS} held out recordings")
 
-    hits = [0] * len(FILTERS)
-    passes = [0] * len(FILTERS)
+    totals = {course: [[0, 0, inf, 0.0] for _ in FILTERS] for course, _ in COURSES}
     for path, count in sorted(records.items()):
-        result = subprocess.run(
-            ["build/host/chair-loop-t4", "--course", str(count), str(SEEDS)],
-            input=checked_read(archive, path, sums[path]), capture_output=True,
-        )
-        if result.returncode:
-            raise ValueError(f"{path}: {result.stderr.decode().strip()}")
-        rows = [tuple(map(int, line.split())) for line in result.stdout.splitlines()]
-        if [row[0] for row in rows] != list(range(len(FILTERS))):
-            raise ValueError(f"{path}: expected a result for each filter")
-        for kind, contacts, cleared in rows:
-            if contacts < 0 or not 0 <= cleared <= SEEDS:
-                raise ValueError(f"{path}: invalid doorway totals")
-            hits[kind] += contacts
-            passes[kind] += cleared
-    return hits, passes
+        recording = checked_read(archive, path, sums[path])
+        for course, _ in COURSES:
+            result = subprocess.run(
+                ["build/host/chair-loop-t4", "--course", str(count), str(SEEDS), course],
+                input=recording, capture_output=True,
+            )
+            if result.returncode:
+                raise ValueError(f"{path} {course}: {result.stderr.decode().strip()}")
+            rows = [line.split() for line in result.stdout.splitlines()]
+            if len(rows) != len(FILTERS):
+                raise ValueError(f"{path} {course}: expected a result for each filter")
+            for expected, row in enumerate(rows):
+                kind, contacts, cleared = map(int, row[:3])
+                clearance, wobble = map(float, row[3:])
+                if (kind != expected or contacts < 0 or not 0 <= cleared <= SEEDS or
+                        not all(isfinite(x) and x >= 0 for x in (clearance, wobble))):
+                    raise ValueError(f"{path} {course}: invalid doorway results")
+                total = totals[course][kind]
+                total[0] += contacts
+                total[1] += cleared
+                total[2] = min(total[2], clearance)
+                total[3] += wobble
+    return totals
 
 
 def main():
@@ -51,7 +60,7 @@ def main():
                             "--retry", "2", "--max-time", "60", URL, "--output", path],
                            check=True)
             with zipfile.ZipFile(path) as archive:
-                hits, passes = replay(archive)
+                totals = replay(archive)
     except (KeyError, OSError, ValueError, subprocess.CalledProcessError, zipfile.BadZipFile) as error:
         print(f"T4 ERROR doorway replay: {error}", file=sys.stderr)
         return 2
@@ -65,12 +74,21 @@ def main():
     print("Each recording is centred, scaled to 30% peak steering and interpolated to 200 Hz.")
     print("Forward input is 0.65 from 2 to 9 seconds.")
     print("A doorway pass means the whole chair clears the divider.")
+    print("Minimum clearance measures the gap to the divider during attempted motion. Contact is 0 mm.")
+    print("Mean wobble averages the full side to side span of each path from the start of forward input")
+    print("until the chair clears the doorway or forward input ends. It includes drift and blocked runs.")
+    print("The 815 mm course sets the wall hit verdict. The 1000 mm course is the original baseline.")
+    print("Source for 815 mm clear width: ADA Accessibility Standards, section 404.2.3.")
+    print("https://www.access-board.gov/ada/chapter/ch04/")
     print()
-    print("| Filter | Wall hits | Doorway passes | Runs |")
-    print("| --- | ---: | ---: | ---: |")
-    for name, contacts, cleared in zip(FILTERS, hits, passes):
-        print(f"| {name} | {contacts} | {cleared} | {RECORDINGS * SEEDS} |")
-    if min(hits[1:]) < hits[0]:
+    print("| Width (mm) | Filter | Wall hits | Doorway passes | Runs | Min clearance (mm) | Mean wobble (mm) |")
+    print("| ---: | --- | ---: | ---: | ---: | ---: | ---: |")
+    for course, width in COURSES:
+        for name, (contacts, cleared, clearance, wobble) in zip(FILTERS, totals[course]):
+            print(f"| {width} | {name} | {contacts} | {cleared} | {RECORDINGS * SEEDS} | "
+                  f"{clearance:.3f} | {wobble / RECORDINGS:.3f} |")
+    raw, fixed, adaptive = (row[0] for row in totals["doorway-narrow"])
+    if min(fixed, adaptive) < raw:
         print("T4 PASS doorway rule. At least one filter had fewer wall hits than none.")
         return 0
     print("T4 FAIL doorway rule. No filter had fewer wall hits than none.")

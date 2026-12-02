@@ -7,12 +7,13 @@
 
 typedef struct { double x, y; } point_t;
 typedef struct { point_t start, end; } segment_t;
-enum course { STUB, DOORWAY, STAIR, KERB, RAMP };
+enum course { STUB, DOORWAY, STAIR, KERB, RAMP, DOORWAY_NARROW };
 
-static const char *const course_names[] = {"stub", "doorway", "stair", "kerb", "ramp"};
-static const segment_t doorway_walls[] = {
+static const char *const course_names[] = {
+    "stub", "doorway", "stair", "kerb", "ramp", "doorway-narrow"
+};
+static const segment_t room_walls[] = {
     {{0, 0}, {6, 0}}, {{6, 0}, {6, 4}}, {{6, 4}, {0, 4}}, {{0, 4}, {0, 0}},
-    {{3, 0}, {3, 1.5}}, {{3, 2.5}, {3, 4}},
 };
 static const double half_base = 0.30;
 static const double half_track = 0.25;
@@ -28,6 +29,8 @@ struct chair_world {
     enum course course;
     double edge_x;
     double drop_height;
+    double doorway_clearance;
+    segment_t divider[2];
     uint32_t wall_hits;
     uint32_t falls;
     bool touching_wall;
@@ -62,7 +65,7 @@ static double distance_sq(point_t point, segment_t segment)
     return dot(separation, separation);
 }
 
-static bool touches_wall(segment_t path, segment_t wall)
+static double separation_sq(segment_t path, segment_t wall)
 {
     point_t motion = minus(path.end, path.start);
     point_t edge = minus(wall.end, wall.start);
@@ -72,24 +75,28 @@ static bool touches_wall(segment_t path, segment_t wall)
         double along_path = cross(offset, edge) / divisor;
         double along_wall = cross(offset, motion) / divisor;
         if (along_path >= 0 && along_path <= 1 && along_wall >= 0 && along_wall <= 1)
-            return true;
+            return 0;
     }
-    const double radius_sq = body_radius * body_radius;
-    return distance_sq(path.start, wall) < radius_sq ||
-           distance_sq(path.end, wall) < radius_sq ||
-           distance_sq(wall.start, path) < radius_sq ||
-           distance_sq(wall.end, path) < radius_sq;
+    return fmin(fmin(distance_sq(path.start, wall), distance_sq(path.end, wall)),
+                fmin(distance_sq(wall.start, path), distance_sq(wall.end, path)));
 }
 
-static bool wall_blocks(const chair_world_t *world, chair_pose_t next)
+static bool wall_blocks(chair_world_t *world, chair_pose_t next)
 {
-    if (world->course != DOORWAY)
+    if (world->course != DOORWAY && world->course != DOORWAY_NARROW)
         return false;
     segment_t path = {{world->pose.x_m, world->pose.y_m}, {next.x_m, next.y_m}};
     if (path.start.x == path.end.x && path.start.y == path.end.y)
         return false;
-    for (size_t i = 0; i < sizeof(doorway_walls) / sizeof(doorway_walls[0]); ++i)
-        if (touches_wall(path, doorway_walls[i]))
+    const double radius_sq = body_radius * body_radius;
+    double divider_sq = fmin(separation_sq(path, world->divider[0]),
+                             separation_sq(path, world->divider[1]));
+    world->doorway_clearance = fmin(world->doorway_clearance,
+                                    fmax(0, sqrt(divider_sq) - body_radius));
+    if (divider_sq < radius_sq)
+        return true;
+    for (size_t i = 0; i < sizeof(room_walls) / sizeof(room_walls[0]); ++i)
+        if (separation_sq(path, room_walls[i]) < radius_sq)
             return true;
     return false;
 }
@@ -179,6 +186,15 @@ int chair_world_load(chair_world_t **out, const char *course, uint32_t seed, uin
 
     double variation = seed_offset(seed);
     world->pose = (chair_pose_t){.x_m = 1, .y_m = 2 + 0.04 * variation};
+    if (world->course == DOORWAY || world->course == DOORWAY_NARROW) {
+        /* ADA Accessibility Standards 404.2.3 gives 815 mm of clear width. */
+        double half_opening = world->course == DOORWAY_NARROW ? 0.815 / 2 : 0.5;
+        world->divider[0] = (segment_t){{3, 0}, {3, 2 - half_opening}};
+        world->divider[1] = (segment_t){{3, 2 + half_opening}, {3, 4}};
+        point_t centre = {world->pose.x_m, world->pose.y_m};
+        world->doorway_clearance = sqrt(fmin(distance_sq(centre, world->divider[0]),
+                                             distance_sq(centre, world->divider[1]))) - body_radius;
+    }
     if (world->course == STAIR || world->course == KERB) {
         world->edge_x = (world->course == STAIR ? 3.5 : 3.0) + 0.15 * variation;
         world->drop_height = world->course == STAIR ? 0.20 : 0.10;
@@ -269,3 +285,8 @@ chair_sensors_t chair_world_sensors(const chair_world_t *world) { return world->
 chair_pose_t chair_world_pose(const chair_world_t *world) { return world->pose; }
 uint32_t chair_world_wall_hits(const chair_world_t *world) { return world->wall_hits; }
 uint32_t chair_world_falls(const chair_world_t *world) { return world->falls; }
+
+double chair_world_doorway_clearance_m(const chair_world_t *world)
+{
+    return world->doorway_clearance;
+}

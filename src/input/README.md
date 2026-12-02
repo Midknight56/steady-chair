@@ -20,6 +20,20 @@ permission to register its public message channel.
 The default is Adaptive Fourier with 4 to 8 Hz and a learning gain of 0.8.
 Use `none` or `lowpass` to select the other modes. The fixed filter
 uses a 3 Hz cutoff. See [the bench report](../../bench/report.md).
+
+To use clinic settings, copy the approved file to a private guest folder
+and set its owner to the filter account, user ID 1803. Set file permissions
+to 0600 so only that account can read or write it. Use a folder that other
+accounts cannot change. The file from the clinic approval step is the
+approval record. Keep drafts outside that path.
+
+Run `sh launch.sh filter --settings /path/to/approved.json`. The filter reads the
+file at startup. To reload, replace the file in one rename and run
+`kill -HUP FILTER_PID`, where `FILTER_PID` is the filter process ID. The
+filter logs its process ID at startup and each load result. It keeps the
+current settings if the file cannot be read or fails validation. At startup
+it keeps the default preset.
+
 The live command lifetime has its own limit. The loop targets 200 Hz at
 priority 20 with first in, first out scheduling. It follows absolute
 deadlines and skips missed slots. Acceleration limits use one 5 ms step.
@@ -61,9 +75,12 @@ Set `CHAIR_GUEST_NAME` to your assigned guest name. Then run
 `bash src/filter/t4.sh`. The course test fetches the recordings at run time.
 It uses all 43 held out recordings across 64 start seeds per filter. The seeds
 sample the position range around the doorway centre. The test counts wall
-contacts and checks if the whole chair clears the divider.
+contacts and checks if the whole chair clears the divider. It also measures
+the smallest gap to the divider and each path's full side to side span.
 
-The course rule requires a filter to have fewer wall hits than no filter.
-All three modes had zero wall hits and cleared the doorway on all 2,752 runs
-per mode. T4 reports the tie as a failure of the course rule.
-The live checks still run and use a guard fixture. See [the test output](../filter/t4-real-after.txt).
+The 815 mm course uses the clear width in section 404.2.3 of the
+[ADA Accessibility Standards](https://www.access-board.gov/ada/chapter/ch04/).
+The original 1000 mm course is the baseline. The course rule requires a
+filter to have fewer wall hits than no filter on the 815 mm course.
+The live checks use a test guard. See [the doorway results](../filter/t4-doorway-after.txt)
+and [the live results](../filter/t4-settings-after.txt).

@@ -1,0 +1,8 @@
+T4 PASS sequence, stale input, cadence and command lifetime
+T4 preset 4 to 8 Hz, gain 0.80
+T4 PASS adaptive default and bench tuning
+T4 PASS filter account opens drive and is refused guard
+S0 PASS single sample retains drive values and expires
+T4 PASS UDP gamepad, duplicate rejection and stale brake
+T4 PASS recorded drive and end of input brake
+T4 PASS approved settings at start and on reload. Invalid and unapproved reloads preserve drive settings.
