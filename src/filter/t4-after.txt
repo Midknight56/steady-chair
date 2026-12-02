@@ -1,0 +1,25 @@
+make: 'build/host/chair-loop-t4' is up to date.
+T4 PASS sequence, stale input, cadence and command lifetime
+Doorway, seed 42, 1800 steps, shared synthetic 6 Hz tremor
+None wall hits 1
+Fixed low pass wall hits 1
+Adaptive wall hits 1
+T4 PASS paired doorway replay
+qcc -Vgcc_ntox86_64 -Iinclude -Isrc/control -Isim/headless -Itests/host -std=gnu11 -O2 -Wall -Wextra -Werror -Wc,-MMD,-MP,-MF,build/qnx/obj/src/filter/replay_test.d,-MT,build/qnx/obj/src/filter/replay_test.o -c src/filter/replay_test.c -o build/qnx/obj/src/filter/replay_test.o
+qcc -Vgcc_ntox86_64  build/qnx/obj/src/filter/replay_test.o build/qnx/obj/src/filter/loop.o build/qnx/obj/src/control/filter.o build/qnx/obj/src/control/limits.o build/qnx/obj/sim/headless/world.o -lm -o build/qnx/chair-loop-t4
+qcc -Vgcc_ntox86_64 -Iinclude -Isrc/control -Isim/headless -Itests/host -std=gnu11 -O2 -Wall -Wextra -Werror -Wc,-MMD,-MP,-MF,build/qnx/obj/src/filter/link_test.d,-MT,build/qnx/obj/src/filter/link_test.o -c src/filter/link_test.c -o build/qnx/obj/src/filter/link_test.o
+qcc -Vgcc_ntox86_64  build/qnx/obj/src/filter/link_test.o -lsocket -o build/qnx/chair-link-t4
+qcc -Vgcc_ntox86_64 -Iinclude -Isrc/control -Isim/headless -Itests/host -std=gnu11 -O2 -Wall -Wextra -Werror -Wc,-MMD,-MP,-MF,build/qnx/obj/src/input/main.d,-MT,build/qnx/obj/src/input/main.o -c src/input/main.c -o build/qnx/obj/src/input/main.o
+qcc -Vgcc_ntox86_64  build/qnx/obj/src/input/main.o -lsocket -lm -o build/qnx/chair-input
+Waiting for a guest slot
+Waiting for a guest slot
+T4 PASS sequence, stale input, cadence and command lifetime
+Doorway, seed 42, 1800 steps, shared synthetic 6 Hz tremor
+None wall hits 1
+Fixed low pass wall hits 1
+Adaptive wall hits 1
+T4 PASS paired doorway replay
+T4 PASS filter account opens drive and is refused guard
+S0 PASS single sample retains drive values and expires
+T4 PASS UDP gamepad, duplicate rejection and stale brake
+T4 PASS recorded drive and end of input brake

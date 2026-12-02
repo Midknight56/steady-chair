@@ -1,52 +1,155 @@
-#include "chair_msgs.h"
+#include "loop.h"
+
 #include <errno.h>
 #include <fcntl.h>
-#include <math.h>
+#include <pthread.h>
+#include <signal.h>
 #include <stdio.h>
+#include <string.h>
 #include <sys/dispatch.h>
 #include <sys/neutrino.h>
+#include <time.h>
 #include <unistd.h>
 
-static int submit(const chair_joy_t *joy)
+static volatile sig_atomic_t stopping;
+
+static void stop(int signal_number)
 {
-    if (!isfinite(joy->x) || !isfinite(joy->y) || fabsf(joy->x) > 1 || fabsf(joy->y) > 1 ||
-        joy->reserved16 || !joy->valid_ms || joy->valid_ms > CHAIR_MAX_VALID_MS ||
-        (joy->source != CHAIR_SOURCE_RECORDED && joy->source != CHAIR_SOURCE_NETWORK))
-        return EINVAL;
-    chair_drive_t wanted = {.seq = joy->seq, .speed_mps = joy->y, .turn_radps = joy->x,
-                            .valid_ms = joy->valid_ms};
-    int fd = open(CHAIR_DEVICE, O_WRONLY);
-    if (fd < 0) return errno;
-    int err = devctl(fd, CHAIR_DCMD_DRIVE, &wanted, sizeof(wanted), NULL);
-    close(fd);
-    return err;
+    (void)signal_number;
+    stopping = 1;
 }
 
-int main(void)
+static uint64_t now_ns(void)
 {
-    name_attach_t *service = name_attach(NULL, CHAIR_FILTER_NAME, 0);
-    if (!service) { perror("register filter"); return 1; }
-    puts("filter ready");
-    fflush(stdout);
-    for (;;) {
-        union { struct _pulse pulse; chair_joy_t joy; struct _io_connect connect; } msg;
+    struct timespec now;
+    clock_gettime(CLOCK_MONOTONIC, &now);
+    return (uint64_t)now.tv_sec * CHAIR_NS_PER_SEC + now.tv_nsec;
+}
+
+static int submit(int fd, chair_drive_t *wanted)
+{
+    const uint64_t allowance = CHAIR_DRIVE_VALID_MS * CHAIR_NS_PER_MS;
+    if (TimerTimeout(CLOCK_MONOTONIC, _NTO_TIMEOUT_SEND | _NTO_TIMEOUT_REPLY,
+                     NULL, &allowance, NULL) < 0)
+        return errno;
+    return devctl(fd, CHAIR_DCMD_DRIVE, wanted, sizeof(*wanted), NULL);
+}
+
+static int submit_single(int fd, const chair_joy_t *joy, uint64_t now)
+{
+    if (!chair_joy_valid(joy) || joy->source != CHAIR_SOURCE_RECORDED || joy->capture_ns > now)
+        return EINVAL;
+    if (now - joy->capture_ns >= joy->valid_ms * CHAIR_NS_PER_MS)
+        return ESTALE;
+    chair_drive_t drive = {.seq = joy->seq, .speed_mps = joy->y, .turn_radps = joy->x,
+                           .valid_ms = joy->valid_ms};
+    return submit(fd, &drive);
+}
+
+static int serve(int chid, int fd, chair_loop_t *loop, int single)
+{
+    while (!stopping) {
+        if (!single) {
+            uint64_t now = now_ns();
+            chair_drive_t drive;
+            int err = chair_loop_tick(loop, now, &drive);
+            if (err != 0 && err != EAGAIN)
+                return err;
+            if (!err) {
+                /* Account for time spent computing the command before submitting it. */
+                now = now_ns();
+                if (now >= loop->expires_ns || loop->expires_ns - now < CHAIR_NS_PER_MS)
+                    continue;
+                uint64_t remaining_ms = (loop->expires_ns - now) / CHAIR_NS_PER_MS;
+                if (drive.valid_ms > remaining_ms)
+                    drive.valid_ms = remaining_ms;
+                err = submit(fd, &drive);
+                if (!err)
+                    chair_loop_commit(loop, &drive);
+                else if (err != EBUSY)
+                    return err;
+            }
+            if (TimerTimeout(CLOCK_MONOTONIC, _NTO_TIMEOUT_RECEIVE | TIMER_ABSTIME,
+                             NULL, &loop->next_ns, NULL) < 0)
+                return errno;
+        }
+        union { struct _pulse pulse; chair_joy_t joy; struct _io_connect connect; } msg = {0};
         struct _msg_info info;
-        rcvid_t id = MsgReceive(service->chid, &msg, sizeof(msg), &info);
+        rcvid_t id = MsgReceive(chid, &msg, sizeof(msg), &info);
         if (id < 0) {
-            if (errno == EINTR) continue;
-            perror("receive sample");
-            return 1;
+            if (errno == EINTR || errno == ETIMEDOUT)
+                continue;
+            return errno;
         }
         if (id == 0) {
-            if (msg.pulse.code == _PULSE_CODE_DISCONNECT) ConnectDetach(msg.pulse.scoid);
+            if (msg.pulse.code == _PULSE_CODE_DISCONNECT)
+                ConnectDetach(msg.pulse.scoid);
             continue;
         }
         int err = ENOSYS;
         if (msg.joy.type == _IO_CONNECT && msg.connect.subtype == _IO_CONNECT_OPEN)
             err = 0;
-        else if (msg.joy.type == CHAIR_JOY_MSG)
-            err = info.srcmsglen == sizeof(chair_joy_t) ? submit(&msg.joy) : EINVAL;
-        if (err) MsgError(id, err);
-        else MsgReply(id, 0, NULL, 0);
+        else if (msg.joy.type == CHAIR_JOY_MSG) {
+            if (info.srcmsglen != sizeof(chair_joy_t))
+                err = EINVAL;
+            else if (!single)
+                err = chair_loop_accept(loop, &msg.joy, now_ns());
+            else
+                err = submit_single(fd, &msg.joy, now_ns());
+        }
+        if (err)
+            MsgError(id, err);
+        else
+            MsgReply(id, 0, NULL, 0);
+        if (single && !err && msg.joy.type == CHAIR_JOY_MSG)
+            break;
     }
+    return 0;
+}
+
+int main(int argc, char **argv)
+{
+    unsigned kind = CHAIR_FILTER_LOW_PASS;
+    int single = 0;
+    if (argc == 2 && strcmp(argv[1], "--single") == 0)
+        single = 1;
+    else if (argc == 2 && strcmp(argv[1], "none") == 0)
+        kind = CHAIR_FILTER_NONE;
+    else if (argc == 2 && strcmp(argv[1], "adaptive") == 0)
+        kind = CHAIR_FILTER_ADAPTIVE;
+    else if (argc != 1 && !(argc == 2 && strcmp(argv[1], "lowpass") == 0)) {
+        fprintf(stderr, "usage: chair-filter [none|lowpass|adaptive|--single]\n");
+        return 2;
+    }
+    struct sched_param schedule = {.sched_priority = 20};
+    int err = pthread_setschedparam(pthread_self(), SCHED_FIFO, &schedule);
+    if (err) {
+        fprintf(stderr, "set filter priority: %s\n", strerror(err));
+        return 1;
+    }
+    struct sigaction action = {.sa_handler = stop};
+    sigemptyset(&action.sa_mask);
+    if (sigaction(SIGTERM, &action, NULL) < 0 || sigaction(SIGINT, &action, NULL) < 0) {
+        perror("set filter signals");
+        return 1;
+    }
+    int fd = open(CHAIR_DEVICE, O_WRONLY);
+    if (fd < 0) { perror("open drive"); return 1; }
+    int chid = ChannelCreate(_NTO_CHF_DISCONNECT | _NTO_CHF_FIXED_PRIORITY);
+    dispatch_t *dispatch = chid < 0 ? NULL : dispatch_create_channel(chid, 0);
+    name_attach_t *service = dispatch ? name_attach(dispatch, CHAIR_FILTER_NAME, 0) : NULL;
+    if (!service) { perror("register filter"); close(fd); return 1; }
+    chair_loop_t loop;
+    err = chair_loop_init(&loop, kind, now_ns());
+    if (!err) {
+        puts("filter ready");
+        fflush(stdout);
+        err = serve(service->chid, fd, &loop, single);
+        chair_loop_destroy(&loop);
+    }
+    name_detach(service, 0);
+    close(fd);
+    if (err)
+        fprintf(stderr, "filter: %s\n", strerror(err));
+    return err != 0;
 }

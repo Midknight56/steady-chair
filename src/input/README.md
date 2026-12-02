@@ -1,0 +1,62 @@
+# Input and control loop
+
+Run these commands from the guest folder that holds the programs. Copy
+`src/input/launch.sh` to that folder.
+
+| Program | Command |
+| --- | --- |
+| Drive device | `sh launch.sh drive` |
+| Guard | `sh launch.sh guard` |
+| Filter | `sh launch.sh filter lowpass` |
+| Recorded drive | `sh launch.sh input --replay drive.txt` |
+| Gamepad link | `sh launch.sh input --network 127.0.0.1 39002` |
+
+Start the drive before the guard and filter. Wait for the filter to be ready
+before starting input. Drive and guard use user ID 0 and group ID 1803. Filter
+and input use user and group ID 1803. The group can open the drive device.
+Only the device owner can open the guard path. The launcher gives the filter
+permission to register its public message channel.
+
+The filter uses a low pass filter by default. Select `none` or `adaptive`
+to compare the other kinds. Tuning matches the three filter bench preset.
+The live command lifetime has its own limit. The loop targets 200 Hz at
+priority 20 with first in, first out scheduling. It follows absolute
+deadlines and skips missed slots. Acceleration limits use one 5 ms step.
+
+A recording has one line per step with three fields, `sequence x y`.
+The axes range from minus one to one. Sequences advance modulo 2³².
+Use one input sender at a time. Keep its sequence moving forward for the
+life of the filter. Start a fresh filter to replay the same sequence again.
+
+Send gamepad data on a trusted simulator network. Each UDP packet contains
+one 32 byte `chair_joy_t` in little endian order. Use `CHAIR_SOURCE_NETWORK`,
+zero capture time and zero reserved bits. Set the validity in milliseconds.
+The input process stamps the sample with the guest clock. To receive from
+the host, bind a reachable guest address and forward UDP on the simulator
+port. The T4 guest check uses a local UDP socket.
+
+The margins below use the 68.1 ms gap observed in the C1 controller probe.
+
+| Timeout | Limit | Margin over the gap |
+| --- | ---: | ---: |
+| Live input validity cap | 120 ms | 51.9 ms |
+| Live drive command lifetime cap | 100 ms | 31.9 ms |
+| Guard heartbeat, set by the drive | 100 ms | 31.9 ms |
+| Input and filter message wait limit | 100 ms | 31.9 ms |
+| S0 fixture command lifetime | 3000 ms | 2931.9 ms |
+
+An input can request a shorter lifetime. A drive command uses at most the
+remaining whole milliseconds when the filter sends it. Its timer starts on
+receipt at the drive. These caps give no minimum margin near expiry. When
+input expires, the filter stops sending commands. The drive brakes when its
+last command expires.
+
+For the S0 fixture only, run `sh launch.sh filter --single` and then
+`sh launch.sh input 37 0 0.5 3000`. The filter forwards those fixture
+values once and exits. The guard must already be running.
+
+Run T4 from the project root in Ubuntu after sourcing the development kit.
+Set `CHAIR_GUEST_NAME` to your assigned guest name. Then run
+`bash src/filter/t4.sh`. The test uses a guard fixture to keep its focus
+on the input and filter. It checks the replay against the world clock and
+tests the live device path separately. See [the test output](../filter/t4-after.txt).

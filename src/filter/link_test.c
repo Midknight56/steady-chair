@@ -1,0 +1,127 @@
+#include "chair_msgs.h"
+#include "../drive/guard_device.h"
+
+#include <arpa/inet.h>
+#include <errno.h>
+#include <fcntl.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/socket.h>
+#include <time.h>
+#include <unistd.h>
+
+static void require(int condition, const char *message)
+{
+    if (!condition) {
+        fprintf(stderr, "T4 FAIL %s\n", message);
+        exit(EXIT_FAILURE);
+    }
+}
+
+static void pause_ms(long ms)
+{
+    struct timespec delay = {.tv_nsec = ms * 1000000};
+    while (nanosleep(&delay, &delay) < 0 && errno == EINTR) {}
+}
+
+static chair_state_t state(int fd)
+{
+    chair_state_t current;
+    require(devctl(fd, CHAIR_DCMD_STATE, &current, sizeof(current), NULL) == 0,
+            "read drive state");
+    return current;
+}
+
+static void observe(int fd, uint32_t seq, int braked, int single)
+{
+    for (unsigned i = 0; i < 400; ++i) {
+        chair_state_t current = state(fd);
+        if (current.applied.seq == seq && current.braked == (unsigned)braked) {
+            if (single) {
+                uint32_t tick = braked ? 2 : 1;
+                float speed = braked ? 0 : .5f;
+                if (current.sensors.seq != tick)
+                    continue;
+                require(current.sensors.time_ns == tick * CHAIR_STEP_NS &&
+                        current.sensors.left_mps == speed && current.sensors.right_mps == speed,
+                        "single sample round trip matches world wheels and tick");
+            }
+            if (!braked) {
+                require(current.applied.speed_mps > 0, "observed positive drive speed");
+                require(single ? current.applied.speed_mps == .5f &&
+                                 current.applied.valid_ms == 3000 :
+                                 current.applied.valid_ms > 0 && current.applied.valid_ms <= 100,
+                        "observed expected command lifetime and motion");
+            } else {
+                require(current.applied.speed_mps == 0 && current.applied.turn_radps == 0,
+                        "brake zeroes both outputs");
+                require(current.reason == CHAIR_REASON_FILTER_LOST, "drive expired the last command");
+            }
+            return;
+        }
+        pause_ms(2);
+    }
+    require(0, braked ? "observe drive brake" : "observe commanded motion");
+}
+
+static void network(int fd)
+{
+    int sock = socket(AF_INET, SOCK_DGRAM, 0);
+    require(sock >= 0, "open gamepad socket");
+    struct sockaddr_in to = {.sin_family = AF_INET, .sin_port = htons(39002),
+                             .sin_addr.s_addr = htonl(INADDR_LOOPBACK)};
+    chair_joy_t joy = {.type = CHAIR_JOY_MSG, .seq = 530, .y = .65f,
+                       .source = CHAIR_SOURCE_NETWORK, .valid_ms = 120};
+    require(sendto(sock, &joy, sizeof(joy), 0, (struct sockaddr *)&to, sizeof(to)) == sizeof(joy),
+            "send gamepad sample");
+    observe(fd, joy.seq, 0, 0);
+    for (unsigned i = 0; i < 40; ++i) {
+        require(sendto(sock, &joy, sizeof(joy), 0, (struct sockaddr *)&to, sizeof(to)) == sizeof(joy),
+                "send duplicate gamepad sample");
+        pause_ms(5);
+    }
+    observe(fd, joy.seq, 1, 0);
+    close(sock);
+    puts("T4 PASS UDP gamepad, duplicate rejection and stale brake");
+}
+
+int main(int argc, char **argv)
+{
+    require(argc == 2, "select link check");
+    if (strcmp(argv[1], "guard") == 0) {
+        int guard = open(CHAIR_GUARD_DEVICE, O_WRONLY);
+        require(guard >= 0, "guard account opens guard path");
+        chair_veto_t clear = {0};
+        puts("test guard ready");
+        fflush(stdout);
+        for (;;) {
+            require(devctl(guard, CHAIR_DCMD_VETO, &clear, sizeof(clear), NULL) == 0,
+                    "refresh test guard");
+            pause_ms(5);
+        }
+    }
+    require(geteuid() != 0 && getegid() == 1803, "check input account and shared group");
+    int fd = open(CHAIR_DEVICE, O_RDWR);
+    require(fd >= 0, "filter account opens drive path");
+    if (strcmp(argv[1], "access") == 0) {
+        int guard = open(CHAIR_GUARD_DEVICE, O_WRONLY);
+        require(guard < 0 && (errno == EACCES || errno == EPERM), "filter account refused guard path");
+        puts("T4 PASS filter account opens drive and is refused guard");
+    } else if (strcmp(argv[1], "network") == 0) {
+        network(fd);
+    } else if (strcmp(argv[1], "recorded") == 0) {
+        observe(fd, 639, 0, 0);
+        observe(fd, 639, 1, 0);
+        puts("T4 PASS recorded drive and end of input brake");
+    } else if (strcmp(argv[1], "single-moving") == 0) {
+        observe(fd, 37, 0, 1);
+    } else if (strcmp(argv[1], "single-braked") == 0) {
+        observe(fd, 37, 1, 1);
+        puts("S0 PASS single sample retains drive values and expires");
+    } else {
+        require(0, "unknown link check");
+    }
+    close(fd);
+    return 0;
+}
