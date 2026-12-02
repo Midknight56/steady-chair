@@ -1,16 +1,52 @@
-# Build and run
+# Build Steady Chair 0.1
 
-| Item | Value |
+Use Ubuntu 24.04 in WSL with the QNX 8.0 development kit for x86_64. The host needs GCC, Make and Bash. The target needs the stock QNX 8.0 x86_64 quick start image. Keep the kit, image and all build products outside version control.
+
+Open the project folder in PowerShell. Enter Ubuntu in that same folder.
+
+```powershell
+wsl.exe -d Ubuntu-24.04 -- bash -l
+```
+
+Build both sets of programs and run the host checks.
+
+```bash
+source ~/qnx800/qnxsdp-env.sh
+./scripts/build.sh
+make test
+```
+
+| Command | Result |
 | --- | --- |
-| QNX version | QNX Software Development Platform 8.0 (free QNX Everywhere licence) |
-| Target | QEMU, x86_64, the QNX 8.0 quick start image __QSTI_VERSION__ __ALSO__ |
-| Toolchain | qcc (`ntox86_64`), from the SDP |
-| Host | Ubuntu 22.04 or 24.04 (WSL2 works) |
+| `make host` | Builds the C tests, the flat world server and the bench fixture under `build/host/`. |
+| `make qnx` | Builds input, filter, drive, world server and test reader under `build/qnx/`. Uses `qcc -Vgcc_ntox86_64`. |
+| `make test` | Runs the host contract and world tests, package tests and the bench fixture. |
+| `build/host/chair-bench` | Runs a moving step and a stop step. No filter comparison is implemented yet. |
 
-## Steps
+## Guest test
 
-1. Install SDP 8.0 and the quick start image for QEMU with the QNX Software Center.
-2. `source ~/qnx800/qnxsdp-env.sh`
-3. `./scripts/build.sh`
-4. `./scripts/run-qemu.sh <path to the quick start image's output folder>`
-5. `./scripts/gate.sh`
+The guest helper starts a fresh machine for each invocation and stops it on exit. Set the machine name to your assigned worker name with a numeric suffix. On this PC use the installed `qvm` command. A full pool retries every 30 seconds for up to one hour.
+
+```bash
+export CHAIR_GUEST_NAME=your-worker-1
+bash tests/target/s0_skeleton.sh
+bash scripts/gate.sh
+```
+
+The gate runs S0 on its own fresh guest. It writes a table under `evidence/`. Its exit status is 1 while any planned test is red. S0 on its own exits 0 when the sample and brake checks pass.
+
+Without `qvm`, install `qemu-system-x86_64`, `sshpass`, OpenSSH and `ss`. Enable KVM and grant the current user access to it. Set `QNX_IMAGE_DIR` to the folder containing `ifs.bin` and the raw `disk-qemu` file. The helper boots a snapshot and uses SSH on local port 2222. It uses the stock guest login. Set `CHAIR_GUEST_PASSWORD` if the image password differs. For a manual boot use `bash scripts/run-qemu.sh "$QNX_IMAGE_DIR"`. Close that machine before running an automated test.
+
+## Adding a package
+
+Put build rules in a small `.mk` file inside the paths you own. The top Makefile reads fragments under `src/*/`, `sim/*/`, `bench/` and `tests/target/`. The control packages own `src/control/filters.mk` and `src/control/limits.mk` respectively. The world exports `WORLD_SOURCES` for the host bench and tests.
+
+Register each executable with its name, C source paths and link libraries. Put a package test under its owned path, add it as a host program and append the executable to `PACKAGE_TESTS`. Shared foundation tests named `tests/host/test_*.c` are discovered automatically. A test may add sources through `test_name_SOURCES` and libraries through `test_name_LIBS`.
+
+```make
+$(call host_program,filter-check,src/control/filter_test.c src/control/filter.c,-lm)
+PACKAGE_TESTS += build/host/filter-check
+$(call qnx_program,chair-drive,src/drive/main.c,-lsocket -lm)
+```
+
+The last line is the existing drive rule. Replace it in its owning fragment when the package changes. The build records header dependencies separately for each platform. Downloaded data belongs in an ignored directory and is fetched by script.
