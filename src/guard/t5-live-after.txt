@@ -1,0 +1,8 @@
+Waiting for a guest slot
+T5 guard off: 5000 stair falls, 5000 kerb falls in 10000 approaches
+T5 guard on: 0 stair falls, 0 kerb falls, 10000 stops held in 10000 approaches
+43 checks, 0 failures
+T5 live: guard priority above filter
+T5 live: stopped before the first sensor tick
+T5 live: moved, slowed and held both axes at zero before the stair
+T5 live: held stop after the sensor feed paused

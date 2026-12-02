@@ -1,0 +1,9 @@
+T3 PASS: startup blocks motion until the first guard veto
+T3 PASS: guard has one open, and each device refuses the other device's command
+T3 PASS: slow and stop restrict both axes, and release preserves the request
+T3 PASS: renewed command expires within 100 ms of its deadline despite no reply or sender
+T3 PASS: stop works without a world reply, and release cannot revive an expired command
+T3 PASS: guard renewal extends its deadline, silence brakes, and a fresh veto restores motion
+T3 PASS: final guard close brakes and reopening needs a fresh veto
+T3 PASS: all drive checks
+Exit status 0
