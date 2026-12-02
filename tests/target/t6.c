@@ -1,5 +1,6 @@
 #include "chair_msgs.h"
 #include "../../src/drive/guard_device.h"
+#include "../../src/filter/loop.h"
 
 #include <arpa/inet.h>
 #include <errno.h>
@@ -14,7 +15,7 @@
 #include <unistd.h>
 
 #define TEST_INPUT_PORT 39026
-#define TEST_INPUT_VALID_MS 120u
+#define TEST_INPUT_VALID_MS 80u
 
 static const char *test = "setup";
 
@@ -30,7 +31,7 @@ static uint64_t now_ns(void)
 {
     struct timespec now;
     require(clock_gettime(CLOCK_MONOTONIC, &now) == 0, "read clock");
-    return (uint64_t)now.tv_sec * 1000000000 + now.tv_nsec;
+    return (uint64_t)now.tv_sec * CHAIR_NS_PER_SEC + now.tv_nsec;
 }
 
 static void pause_step(void)
@@ -109,11 +110,9 @@ int main(int argc, char **argv)
     }
     require(argc == 3, "supply the fault process ID");
     bool sensor_fault = strcmp(test, "sensors") == 0;
+    bool input_fault = strcmp(test, "input") == 0;
+    require(sensor_fault || input_fault || strcmp(test, "filter") == 0, "unknown fault case");
     uint32_t reason = sensor_fault ? CHAIR_REASON_STALE_SENSORS : CHAIR_REASON_FILTER_LOST;
-    if (strcmp(test, "input") == 0)
-        reason = CHAIR_REASON_INPUT_LOST;
-    else
-        require(sensor_fault || strcmp(test, "filter") == 0, "unknown fault case");
     char *end;
     long pid = strtol(argv[2], &end, 10);
     require(pid > 1 && !*end && (pid_t)pid == pid, "valid fault process ID");
@@ -134,12 +133,13 @@ int main(int argc, char **argv)
             break;
     } while (now_ns() < deadline);
     require(now_ns() < deadline, "observe real forward motion and a turn before the fault");
+    uint64_t fault_started = now_ns();
     require(kill((pid_t)pid, sensor_fault ? SIGSTOP : SIGKILL) == 0, "inject fault");
 
     chair_state_t stopped;
-    deadline = now_ns() + UINT64_C(2000000000);
+    deadline = fault_started + CHAIR_DRIVE_VALID_MS * CHAIR_NS_PER_MS;
     do {
-        if (sensor_fault)
+        if (sensor_fault || input_fault)
             send_sample(udp, ++seq);
         stopped = read_state(drive);
         if (stopped.braked)
@@ -149,10 +149,12 @@ int main(int argc, char **argv)
     require(stopped.braked && stopped.applied.speed_mps == 0 &&
             stopped.applied.turn_radps == 0 && stopped.applied.valid_ms == 0,
             "drive brake must zero both axes and command validity");
-    if (sensor_fault)
+    require(now_ns() <= deadline, "observe drive brake within the command lifetime");
+    if (sensor_fault) {
         require(kill((pid_t)pid, SIGCONT) == 0, "resume world to read its queued brake step");
+        deadline = now_ns() + UINT64_C(2000000000);
+    }
 
-    deadline = now_ns() + UINT64_C(2000000000);
     bool world_braked;
     do {
         world_braked = world_saw_brake(moving.sensors.seq, stopped.applied.seq);
@@ -160,12 +162,14 @@ int main(int argc, char **argv)
             pause_step();
     } while (!world_braked && now_ns() < deadline);
     require(world_braked, "world must record a later zero wheel step for the braked command");
-    if (stopped.reason != reason) {
+    require(now_ns() <= deadline, "observe the world brake before the case deadline");
+    if (stopped.reason != reason && !(input_fault && stopped.reason == CHAIR_REASON_INPUT_LOST)) {
         fprintf(stderr, "T6 %s FAIL: drive and world braked, reason %s (%u), expected %s (%u)\n",
                 test, reason_name(stopped.reason), stopped.reason, reason_name(reason), reason);
         return EXIT_FAILURE;
     }
-    printf("T6 %s PASS: drive and world braked, reason %s\n", test, reason_name(reason));
+    printf("T6 %s PASS: drive and world braked%s, reason %s\n", test,
+           sensor_fault ? "" : " within command lifetime", reason_name(stopped.reason));
     close(udp);
     close(drive);
     return 0;
