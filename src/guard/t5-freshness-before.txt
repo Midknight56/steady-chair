@@ -1,0 +1,11 @@
+T5 guard off: 5000 stair falls, 5000 kerb falls in 10000 approaches
+T5 guard on: 0 stair falls, 0 kerb falls, 10000 stops held in 10000 approaches
+unknown age at startup got 0/0, expected 2/2
+src/guard/t5.c:97: actual.level == level && actual.reason == reason
+startup cache remains unconfirmed got 0/0, expected 2/2
+src/guard/t5.c:97: actual.level == level && actual.reason == reason
+newly seen tick after long poll gap got 0/0, expected 2/2
+src/guard/t5.c:97: actual.level == level && actual.reason == reason
+poll gap cache remains unconfirmed got 0/0, expected 2/2
+src/guard/t5.c:97: actual.level == level && actual.reason == reason
+43 checks, 4 failures

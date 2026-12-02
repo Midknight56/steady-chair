@@ -1,0 +1,9 @@
+Bypass:  0.0% shake reduction,  0.0 ms step delay
+Fixed low pass: 55.2% shake reduction, 35.0 ms step delay
+Adaptive Fourier filter: 95.8% shake reduction,  0.0 ms step delay
+Adaptive clean 2 Hz turn: 0.00% tracking error
+PASS: T1 filter checks
+Adaptive bench gain 0.8:
+Adaptive Fourier filter: 91.2% shake reduction,  0.0 ms step delay
+Adaptive clean 2 Hz turn: 0.00% tracking error
+PASS: tuned adaptive filter checks
