@@ -1,0 +1,15 @@
+/usr/bin/ld: /tmp/cc1j2eSZ.o: in function `main':
+limits_test.c:(.text.startup+0x89): undefined reference to `chair_shape_drive'
+/usr/bin/ld: limits_test.c:(.text.startup+0x119): undefined reference to `chair_shape_drive'
+/usr/bin/ld: limits_test.c:(.text.startup+0x19b): undefined reference to `chair_shape_drive'
+/usr/bin/ld: limits_test.c:(.text.startup+0x21d): undefined reference to `chair_shape_drive'
+/usr/bin/ld: limits_test.c:(.text.startup+0x29f): undefined reference to `chair_shape_drive'
+/usr/bin/ld: /tmp/cc1j2eSZ.o:limits_test.c:(.text.startup+0x32b): more undefined references to `chair_shape_drive' follow
+/usr/bin/ld: /tmp/cc1j2eSZ.o: in function `main':
+limits_test.c:(.text.startup+0x411): undefined reference to `stop_distance'
+/usr/bin/ld: limits_test.c:(.text.startup+0x458): undefined reference to `stop_distance'
+/usr/bin/ld: limits_test.c:(.text.startup+0x49f): undefined reference to `stop_distance'
+/usr/bin/ld: limits_test.c:(.text.startup+0x4e2): undefined reference to `stop_distance'
+/usr/bin/ld: limits_test.c:(.text.startup+0x51b): undefined reference to `stop_distance'
+/usr/bin/ld: /tmp/cc1j2eSZ.o:limits_test.c:(.text.startup+0x554): more undefined references to `stop_distance' follow
+collect2: error: ld returned 1 exit status
