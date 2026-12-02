@@ -1,0 +1,8 @@
+test_known_peak (test_probe.ProbeTest.test_known_peak) ... ok
+test_physionet_record (test_probe.ProbeTest.test_physionet_record) ... ok
+test_zenodo_record (test_probe.ProbeTest.test_zenodo_record) ... ok
+
+----------------------------------------------------------------------
+Ran 3 tests in 0.578s
+
+OK
