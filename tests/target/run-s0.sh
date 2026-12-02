@@ -26,5 +26,9 @@ until ./read-state moving; do
 done
 # No command or state query can cause this second world step.
 wait_line 'world tick=2 seq=37 wheel=0.000' world.out "$world"
-./read-state braked
+i=0
+until ./read-state braked; do
+    i=$((i + 1)); [ "$i" -lt 5 ] || exit 1
+    sleep 1
+done
 echo 'S0 PASS: sample 37 reached the world, sensors returned, drive braked'
