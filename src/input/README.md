@@ -7,7 +7,7 @@ Run these commands from the guest folder that holds the programs. Copy
 | --- | --- |
 | Drive device | `sh launch.sh drive` |
 | Guard | `sh launch.sh guard` |
-| Filter | `sh launch.sh filter lowpass` |
+| Filter | `sh launch.sh filter` |
 | Recorded drive | `sh launch.sh input --replay drive.txt` |
 | Gamepad link | `sh launch.sh input --network 127.0.0.1 39002` |
 
@@ -17,8 +17,9 @@ and input use user and group ID 1803. The group can open the drive device.
 Only the device owner can open the guard path. The launcher gives the filter
 permission to register its public message channel.
 
-The filter uses a low pass filter by default. Select `none` or `adaptive`
-to compare the other kinds. Tuning matches the three filter bench preset.
+The default is Adaptive Fourier with 4 to 8 Hz and a learning gain of 0.8.
+Use `none` or `lowpass` to select the other modes. The fixed filter
+uses a 3 Hz cutoff. See [the bench report](../../bench/report.md).
 The live command lifetime has its own limit. The loop targets 200 Hz at
 priority 20 with first in, first out scheduling. It follows absolute
 deadlines and skips missed slots. Acceleration limits use one 5 ms step.
@@ -57,6 +58,12 @@ values once and exits. The guard must already be running.
 
 Run T4 from the project root in Ubuntu after sourcing the development kit.
 Set `CHAIR_GUEST_NAME` to your assigned guest name. Then run
-`bash src/filter/t4.sh`. The test uses a guard fixture to keep its focus
-on the input and filter. It checks the replay against the world clock and
-tests the live device path separately. See [the test output](../filter/t4-after.txt).
+`bash src/filter/t4.sh`. The course test fetches the recordings at run time.
+It uses all 43 held out recordings across 64 start seeds per filter. The seeds
+sample the position range around the doorway centre. The test counts wall
+contacts and checks if the whole chair clears the divider.
+
+The course rule requires a filter to have fewer wall hits than no filter.
+All three modes had zero wall hits and cleared the doorway on all 2,752 runs
+per mode. T4 reports the tie as a failure of the course rule.
+The live checks still run and use a guard fixture. See [the test output](../filter/t4-real-after.txt).

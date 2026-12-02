@@ -109,7 +109,7 @@ static int serve(int chid, int fd, chair_loop_t *loop, int single)
 
 int main(int argc, char **argv)
 {
-    unsigned kind = CHAIR_FILTER_LOW_PASS;
+    unsigned kind = CHAIR_FILTER_DEFAULT;
     int single = 0;
     if (argc == 2 && strcmp(argv[1], "--single") == 0)
         single = 1;
@@ -117,7 +117,9 @@ int main(int argc, char **argv)
         kind = CHAIR_FILTER_NONE;
     else if (argc == 2 && strcmp(argv[1], "adaptive") == 0)
         kind = CHAIR_FILTER_ADAPTIVE;
-    else if (argc != 1 && !(argc == 2 && strcmp(argv[1], "lowpass") == 0)) {
+    else if (argc == 2 && strcmp(argv[1], "lowpass") == 0)
+        kind = CHAIR_FILTER_LOW_PASS;
+    else if (argc != 1) {
         fprintf(stderr, "usage: chair-filter [none|lowpass|adaptive|--single]\n");
         return 2;
     }

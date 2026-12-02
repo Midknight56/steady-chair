@@ -1,0 +1,4 @@
+Traceback (most recent call last):
+  File "/mnt/d/Projects/qnx-entries/_wt/steady-chair-3-H/src/clinic/t7.py", line 11, in <module>
+    import clinic
+ModuleNotFoundError: No module named 'clinic'
