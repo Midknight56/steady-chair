@@ -37,7 +37,7 @@ python sim/home3d/capture.py sim/home3d/build/stair-live --live stair --bind 0.0
 
 Start the controller when the world prints that it is ready. Point the
 controller at the host address as described in the shared world link. Choose
-a bind address the controller can reach. The world listens on UDP port 24106.
+a bind address the controller can reach. The world listens on UDP port 14106.
 Use a fresh world and controller for each run. Choose a tick count divisible
 by eight. The world closes the recording after replying to that final tick,
 or exits if no packet arrives for 15 seconds.

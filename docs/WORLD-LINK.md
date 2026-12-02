@@ -16,7 +16,7 @@ Both supported machines use little endian integers and 32 bit IEEE floats. Send 
 3. The drive accepts a sensor reply from its connected peer for its current tick and time. Only one ordinary command may be outstanding. Another returns `EBUSY`. A mismatched reply never makes sensors fresh. Sensor age in the live guard uses local monotonic time since the last new accepted tick.
 4. Local expiry takes precedence over waiting for a world reply. The drive brakes and sends a zero step even if a reply was lost. With a missing command packet the peers can diverge. Start a fresh pair for the next test. The foundation has no automatic resynchronization.
 
-The stub listens on UDP port 24106 at `127.0.0.1`. S0 runs both ends in the guest. To put the world on the host, bind it to a reachable IPv4 address and give that address to the guest drive. In the stock guest network the host alias is `10.0.2.2`. The guest initiates the exchange. A reply uses the source address and port of the request.
+The stub listens on UDP port 14106 at `127.0.0.1`. S0 runs both ends in the guest. To put the world on the host, bind it to a reachable IPv4 address and give that address to the guest drive. In the stock guest network the host alias is `10.0.2.2`. The guest initiates the exchange. A reply uses the source address and port of the request.
 
 ```bash
 build/host/chair-world-stub 127.0.0.1
