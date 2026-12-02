@@ -13,12 +13,18 @@ typedef struct {
     double x_cosine, x_sine, y_cosine, y_sine;
 } tone_t;
 
+typedef struct {
+    double input_mean, shake_mean;
+    double agreement, shake_power;
+} prediction_check_t;
+
 struct chair_filter {
     enum chair_filter_kind kind;
     unsigned tone_count;
     int started;
     double alpha, gain, retention;
-    double slow_x, slow_y;
+    double slow_x, slow_y, check_alpha;
+    prediction_check_t check_x, check_y;
     tone_t tones[MAX_TONES];
 };
 
@@ -41,6 +47,7 @@ static void init_adaptive(chair_filter_t *filter, const chair_filter_settings_t 
 
     filter->tone_count = intervals + 1;
     filter->alpha = smoothing_gain(start_hz / 2, settings->sample_hz);
+    filter->check_alpha = smoothing_gain(start_hz / 8, settings->sample_hz);
     /* Spread the learning rate across the tones with headroom for a step. */
     filter->gain = (double)settings->adaptation_gain / (2 * filter->tone_count);
     /* Decay old weights when the input no longer contains that tone. */
@@ -101,6 +108,23 @@ static float clamp_axis(double value)
     return (float)fmax(-1.0, fmin(1.0, value));
 }
 
+static double supported_shake(prediction_check_t *check, double input, double shake, double alpha)
+{
+    /* Remove offsets before estimating how much predicted shake is present
+     * in the input. Scale down predictions that would add steering variance. */
+    const double input_delta = input - check->input_mean;
+    const double shake_delta = shake - check->shake_mean;
+    check->input_mean += alpha * input_delta;
+    check->shake_mean += alpha * shake_delta;
+    check->agreement += alpha * (input_delta * shake_delta - check->agreement);
+    check->shake_power += alpha * (shake_delta * shake_delta - check->shake_power);
+    if (check->agreement <= 0)
+        return 0;
+    if (check->agreement >= check->shake_power)
+        return shake;
+    return shake * (check->agreement / check->shake_power);
+}
+
 static chair_axes_t adaptive_step(chair_filter_t *filter, const chair_joy_t *sample)
 {
     double shake_x = 0.0;
@@ -131,7 +155,9 @@ static chair_axes_t adaptive_step(chair_filter_t *filter, const chair_joy_t *sam
         tone->cosine = cosine * tone->rotation_cosine - sine * tone->rotation_sine;
         tone->sine = sine * tone->rotation_cosine + cosine * tone->rotation_sine;
     }
-    return (chair_axes_t){clamp_axis(clean_x), clamp_axis(clean_y)};
+    const double supported_x = supported_shake(&filter->check_x, sample->x, shake_x, filter->check_alpha);
+    const double supported_y = supported_shake(&filter->check_y, sample->y, shake_y, filter->check_alpha);
+    return (chair_axes_t){clamp_axis(sample->x - supported_x), clamp_axis(sample->y - supported_y)};
 }
 
 int chair_filter_step(chair_filter_t *filter, const chair_joy_t *sample, chair_axes_t *clean)
@@ -141,8 +167,8 @@ int chair_filter_step(chair_filter_t *filter, const chair_joy_t *sample, chair_a
         return EINVAL;
     }
     if (!filter->started) {
-        filter->slow_x = sample->x;
-        filter->slow_y = sample->y;
+        filter->check_x.input_mean = filter->slow_x = sample->x;
+        filter->check_y.input_mean = filter->slow_y = sample->y;
         filter->started = 1;
     }
     switch (filter->kind) {
