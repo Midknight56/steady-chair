@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
-"""Draw the path comparison and cards. Encode the five silent clips."""
+"""Draw the path comparison and cards. Encode the six silent clips."""
 
 import argparse
 import csv
@@ -13,12 +13,14 @@ import subprocess
 
 from PIL import Image, ImageDraw, ImageFont
 
-from capture import headless_survey, path_wobble
-from check import CLIPS, STILLS, captions, frame
+from capture import CLINIC_FPS, path_wobble
+from check import CLIPS, STILLS, captions, frame, media, probe
 
 
 WIDTH, HEIGHT, RATE = 1280, 720, 25
-LENGTHS = (10, 12, 14, 11, 10)
+DOOR_CARD_SECONDS = 9
+NUMBERS_SECONDS = 11
+GATE_SECONDS = 10
 INK = "#F2F6F4"
 SOFT = "#AEC4CC"
 BG = "#101F29"
@@ -104,7 +106,7 @@ def map_panel(draw, origin, path, color, label, wobble=None, gain=1):
         return x + 45 + (px - 0.5) * scale, y + 205 - (py - 2) * scale
 
     draw.rounded_rectangle((x, y, x + width, y + height), radius=16, fill=PANEL)
-    word(draw, x + 22, y + 19, label, 26, color, True)
+    word(draw, x + 22, y + 19, label, 21 if wobble else 26, color, True)
     draw.rectangle((x + 19, y + 66, x + width - 19, y + height - 19), fill="#203944")
     for px in range(1, 6):
         gx, _ = place(px, 2)
@@ -161,18 +163,18 @@ def path_frames(work):
     # The same magnification for both trails: the widest no filter swing fills 0.45 m of the map.
     gain = 0.45 / max(abs(value) for value in signals[0])
     span = max(len(raw), len(filtered))
-    for i in range(LENGTHS[0] * RATE):
+    for i in range(DOOR_CARD_SECONDS * RATE):
         image, draw = canvas("The same hand at the doorway")
         position = i if span <= 198 else round(i * span / 198)
         map_panel(draw, 43, raw[:position + 1], AMBER, "No filter", measured["None"], gain)
-        map_panel(draw, 659, filtered[:position + 1], TEAL, "Steady Chair filter",
+        map_panel(draw, 659, filtered[:position + 1], TEAL, "Controller with low pass",
                   measured["Fixed low pass"], gain)
         draw.rounded_rectangle((43, 546, 441, 681), radius=15, fill=PANEL)
         draw.rounded_rectangle((459, 546, 1237, 681), radius=15, fill=PANEL)
         word(draw, 63, 562, "Shared joystick input", 23, bold=True)
         word(draw, 479, 562, "Sideways shake, magnified", 23, bold=True)
-        word(draw, 930, 567, "No filter", 16, AMBER, True)
-        word(draw, 1031, 567, "Steady Chair filter", 16, TEAL, True)
+        word(draw, 895, 567, "No filter", 16, AMBER, True)
+        word(draw, 990, 567, "Controller with low pass", 16, TEAL, True)
         plot(draw, (63, 598, 421, 662), [(steer, INK)], 0.32, min(1, i / 38))
         trace_progress = (position - max(first[0][0], second[0][0])) / count
         plot(draw, (479, 598, 1217, 663), list(zip(signals, (AMBER, TEAL))),
@@ -219,11 +221,11 @@ def gate(work):
     return image
 
 
-def write_frames(images, output, env=None):
+def write_frames(images, output):
     args = ["ffmpeg", "-v", "error", "-y", "-filter_threads", "1", "-f", "rawvideo",
             "-pixel_format", "rgb24", "-video_size", f"{WIDTH}x{HEIGHT}",
             "-framerate", str(RATE), "-i", "-", *ENCODE, output]
-    with subprocess.Popen(args, stdin=subprocess.PIPE, env=env) as encoder:
+    with subprocess.Popen(args, stdin=subprocess.PIPE) as encoder:
         for image in images:
             encoder.stdin.write(image.tobytes())
         encoder.stdin.close()
@@ -236,125 +238,24 @@ def hold(image, seconds):
         yield image
 
 
-def project(x, y, z):
-    return (134 + x * 123 + (4 - y) * 77, 271 + x * 12 + (4 - y) * 40 - z * 130)
+def clinic_movie(work, output):
+    images = work / "clinic" / "%04d.png"
+    media("ffmpeg", "-v", "error", "-y", "-filter_threads", "1",
+          "-framerate", CLINIC_FPS, "-i", images,
+          "-vf", "scale=1152:720,pad=1280:720:64:0:color=0x101F29,fps=25",
+          *ENCODE, output)
 
 
-def face(draw, points, color, edge=None):
-    draw.polygon([project(*point) for point in points], fill=color, outline=edge)
+def home_movie(take, output):
+    # Crop the top banner. Keep the room, chair and readouts from the movie writer.
+    media("ffmpeg", "-v", "error", "-y", "-filter_threads", "1", "-i", take / "chair.avi",
+          "-vf", "crop=960:504:0:36,scale=1280:672,pad=1280:720:0:24:color=0x101F29,setsar=1",
+          *ENCODE, output)
 
 
-def surface(draw, x0, x1, y0, y1, z, color):
-    face(draw, ((x0, y0, z), (x1, y0, z), (x1, y1, z), (x0, y1, z)), color)
-
-
-def stair_room(edge):
-    image, draw = canvas("A stop at the stair top")
-    wall = "#627677"
-    face(draw, ((0, 4, -.76), (6, 4, -.76), (6, 4, 1.08), (0, 4, 1.08)), wall)
-    for x in (0.55, 1.24, 1.93):
-        face(draw, ((x, 4, .42), (x + .4, 4, .42),
-                    (x + .4, 4, .88), (x, 4, .88)), "#293F48", "#879791")
-        face(draw, ((x + .055, 4, .49), (x + .345, 4, .49),
-                    (x + .345, 4, .81), (x + .055, 4, .81)), "#ABC4B1")
-    face(draw, ((0, 0, -.76), (0, 4, -.76), (0, 4, 1.08), (0, 0, 1.08)), "#455B60")
-    # Profiles match the standard home's three drops and 0.38 m treads.
-    ends = (0, edge, edge + .38, edge + .76, 6)
-    heights = (0, -.20, -.40, -.60)
-    colors = ("#B69C78", "#AC906D", "#9D805F", "#90A195")
-    for i in reversed(range(len(heights))):
-        x0, x1 = ends[i:i + 2]
-        z = heights[i]
-        face(draw, ((x0, 0, -.76), (x1, 0, -.76),
-                    (x1, 0, z), (x0, 0, z)), "#5D5143", "#766451")
-        surface(draw, x0, x1, 0, 4, z, colors[i])
-        for y in (.5, 1, 1.5, 2, 2.5, 3, 3.5):
-            draw.line((project(x0, y, z), project(x1, y, z)), fill="#6C634F", width=1)
-        if i:
-            face(draw, ((x0, 0, z), (x0, 4, z),
-                        (x0, 4, heights[i - 1]), (x0, 0, heights[i - 1])), "#493A30")
-    surface(draw, edge - .065, edge, 0, 4, .004, "#363C37")
-    px, py = project(edge, .23, 0)
-    draw.line((px, py, px + 46, py + 53, px + 79, py + 53), fill=INK, width=2)
-    word(draw, px + 88, py + 44, "Stair edge", 20, INK)
-    return image
-
-
-def stair_frame(room, state):
-    image = room.copy()
-    draw = ImageDraw.Draw(image)
-    x, y = (float(state[axis]) for axis in ("x", "y"))
-    edge = float(state["edge_x"])
-    stopped = int(state["veto"]) == 2
-    for side, sensor in ((-.25, "drop_right"), (.25, "drop_left")):
-        start = x + .30
-        end = min(edge, start + float(state[sensor]))
-        draw.line((project(start, y + side, .02), project(end, y + side, .02)), AMBER, width=4)
-        px, py = project(end, y + side, .02)
-        draw.ellipse((px - 4, py - 4, px + 4, py + 4), fill=AMBER)
-
-    def box(left, right, half, low, high, top, front, side):
-        a, b, c, d = x + left, x + right, y - half, y + half
-        face(draw, ((a, c, low), (b, c, low), (b, c, high), (a, c, high)), side)
-        face(draw, ((b, c, low), (b, d, low), (b, d, high), (b, c, high)), front)
-        surface(draw, a, b, c, d, high, top)
-
-    def wheel(offset, side, height, radius):
-        center = project(x + offset, y + side, height)
-        outline = [project(x + offset + radius * math.cos(n * math.tau / 24), y + side,
-                           height + radius * math.sin(n * math.tau / 24)) for n in range(24)]
-        draw.polygon(outline, fill="#202729", outline="#0E171B")
-        px, py = center
-        width = radius * 43
-        draw.ellipse((px - width, py - width, px + width, py + width), fill="#89A5AB")
-
-    # The stair drive steers straight. Sizes match the home chair.
-    wheel(-.30, .25, .16, .16)
-    wheel(.30, .25, .07, .07)
-    box(-.35, .22, .22, .12, .33, "#65BDAE", "#2F746D", "#3F8D82")
-    box(.21, .40, .21, .075, .115, "#405158", "#233139", "#2B3941")
-    box(-.31, .22, .245, .49, .57, "#354B54", "#182A32", "#243A42")
-    box(-.35, -.24, .24, .54, .99, "#9DEBD8", "#579B96", "#4CAD9D")
-    wheel(-.30, -.27, .16, .16)
-    wheel(.30, -.27, .07, .07)
-    draw.line((project(x - .21, y - .27, .58), project(x - .21, y - .27, .76),
-               project(x + .12, y - .27, .76)), fill="#172730", width=6)
-
-    draw.rounded_rectangle((43, 610, 1237, 683), radius=15, fill=PANEL)
-    for start, label, value, color in (
-        (66, "Forward input", "Held", TEAL),
-        (418, "Chair speed", f"{float(state['applied']):.2f} m/s", INK),
-        (802, "Guard", "Stops at the drop" if stopped else "Watches the edge", AMBER if stopped else INK),
-    ):
-        word(draw, start, 622, label, 17, SOFT)
-        word(draw, start, 646, value, 23, color, True)
-    return image
-
-
-def stair_frames(work):
-    rows = read_rows(work / "stair-shot.csv")
-    room = stair_room(float(rows[-1]["edge_x"]))
-    display_frames = min(len(rows), 195)
-    for i in range(display_frames):
-        yield stair_frame(room, rows[round(i * (len(rows) - 1) / (display_frames - 1))])
-    final = stair_frame(room, rows[-1])
-    for _ in range(LENGTHS[1] * RATE - display_frames):
-        yield final
-
-
-def clinic_frames(work):
-    for index, length in enumerate((4, 5, 5), 1):
-        with Image.open(work / f"clinic-{index}.png") as screenshot:
-            page = screenshot.convert("RGB")
-            page.thumbnail((WIDTH, HEIGHT), Image.Resampling.LANCZOS)
-            image = Image.new("RGB", (WIDTH, HEIGHT), page.getpixel((0, 0)))
-            image.paste(page, ((WIDTH - page.width) // 2, (HEIGHT - page.height) // 2))
-            yield from hold(image, length)
-
-
-def window_report(work, output):
-    sources = {"door": work / "door-windows.csv", "stair": work / "stair-windows.csv",
-               "clinic": work / "clinic-windows.csv"}
+def window_report(work, takes, output):
+    sources = {"01-home": takes / "01-home/windows.csv", "03-stair": takes / "03-stair/windows.csv",
+               "04-clinic": work / "clinic-windows.csv"}
     with output.open("w", newline="", encoding="utf-8") as stream:
         writer = csv.writer(stream)
         for index, (scene, path) in enumerate(sources.items()):
@@ -369,21 +270,22 @@ def window_report(work, output):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("work", type=Path)
+    parser.add_argument("takes", type=Path)
     args = parser.parse_args()
     work = args.work
     output = work / "evidence"
     clips = [output / f"{stem}.mp4" for stem in CLIPS]
-    with headless_survey(work / "door-windows.csv") as env:
-        write_frames(path_frames(work), clips[0], env)
-    with headless_survey(work / "stair-windows.csv") as env:
-        write_frames(stair_frames(work), clips[1], env)
-    write_frames(clinic_frames(work), clips[2])
-    write_frames(hold(numbers(work), LENGTHS[3]), clips[3])
-    write_frames(hold(gate(work), LENGTHS[4]), clips[4])
+    home_movie(args.takes / "01-home", clips[0])
+    write_frames(path_frames(work), clips[1])
+    home_movie(args.takes / "03-stair", clips[2])
+    clinic_movie(work, clips[3])
+    write_frames(hold(numbers(work), NUMBERS_SECONDS), clips[4])
+    write_frames(hold(gate(work), GATE_SECONDS), clips[5])
     for stem, second in STILLS.items():
         frame(output / f"{stem}.mp4", second, output / f"{stem}.png")
-    (output / "captions.srt").write_text(captions(LENGTHS), encoding="utf-8")
-    window_report(work, output / "window-survey.csv")
+    lengths = [int(probe(clip)["streams"][0]["nb_frames"]) / RATE for clip in clips]
+    (output / "captions.srt").write_text(captions(lengths), encoding="utf-8")
+    window_report(work, args.takes, output / "window-survey.csv")
 
 
 if __name__ == "__main__":

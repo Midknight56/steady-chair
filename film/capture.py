@@ -16,14 +16,19 @@ import statistics
 import subprocess
 import sys
 from threading import Event, Thread
-from time import monotonic
+from time import monotonic, sleep
 import zipfile
+
+from check import STILLS
 
 
 ROOT = Path(__file__).resolve().parents[1]
 SURVEY_FIELDS = ("seconds", "handle", "left", "top", "right", "bottom",
                  "intersects_monitor", "user_desktop_windows", "private_startup_windows")
 PREFIX = "l6-sol-b-film"
+DOOR_SECONDS = 12
+STAIR_SECONDS = 12
+CLINIC_FPS = 5
 
 
 def qvm(*args):
@@ -159,7 +164,46 @@ def write_input(path, axes, forward):
     ), encoding="ascii")
 
 
-def run_course(work, index, stem, course, mode, drive_input):
+def wait_for_world(process, log):
+    deadline = monotonic() + 15
+    while monotonic() < deadline:
+        if "world ready 34106" in log.read_text(encoding="utf-8", errors="replace"):
+            return
+        if process.poll() is not None:
+            break
+        sleep(0.1)
+    receipt = log.read_text(encoding="utf-8", errors="replace").strip()
+    raise RuntimeError(f"Home recorder did not open port 34106. {receipt}".strip())
+
+
+def windows_path(path):
+    return subprocess.check_output(["wslpath", "-w", path], text=True).strip()
+
+
+def live_home(bridge, stem, course, mode, seconds, name):
+    home = bridge / "sim/home3d"
+    take = home / "build" / stem
+    transcript = bridge / f"{stem}.log"
+    args = [os.getenv("CHAIR_FILM_WINDOWS_PYTHON", "python.exe"), "-B",
+            windows_path(home / "capture.py"), windows_path(take),
+            "--live", course, "--ticks", str(seconds * 200)]
+    with transcript.open("wb") as log, running(
+            args, cwd=bridge, stdout=log, stderr=subprocess.STDOUT) as recorder:
+        try:
+            wait_for_world(recorder, transcript)
+            status = require_guest("sudo", name, f"cd /tmp/film && sh guest.sh {mode}")
+        finally:
+            result = recorder.wait(timeout=205)
+        if result:
+            raise RuntimeError(f"Home recorder for {stem} exited {result}: "
+                               + transcript.read_text(encoding="utf-8", errors="replace").strip())
+    steps = take / "steps.csv"
+    if steps.read_bytes() != (take / "frames.csv").read_bytes():
+        raise RuntimeError(f"{stem}: the home did not record the live steps unchanged")
+    return steps, status
+
+
+def run_course(work, index, stem, course, mode, drive_input, bridge=None, seconds=None):
     name = f"{PREFIX}-{index}"
     src = work / "source"
     programs = [src / f"build/qnx/chair-{part}"
@@ -169,16 +213,21 @@ def run_course(work, index, stem, course, mode, drive_input):
         require_guest("ssh", name, "mkdir -p /tmp/film")
         require_guest("put", name, *programs, src / "src/input/launch.sh",
                       ROOT / "film/guest.sh", drive_input, "/tmp/film/")
-        with rows.open("w", encoding="ascii") as trace, running(
+        if bridge is not None:
+            rows, status = live_home(bridge, stem, course, mode, seconds, name)
+        else:
+            with rows.open("w", encoding="ascii") as trace, running(
                 ["stdbuf", "-oL", work / "world", "live", "127.0.0.1", course,
                  "60000", "34106"], stdout=trace, stderr=subprocess.PIPE, text=True) as world:
-            if read_ready(world.stderr, "Capture world") != "world ready 34106":
-                raise RuntimeError("Capture world could not open its local link")
-            status = require_guest("sudo", name, f"cd /tmp/film && sh guest.sh {mode}")
+                if read_ready(world.stderr, "Capture world") != "world ready 34106":
+                    raise RuntimeError("Capture world could not open its local link")
+                status = require_guest("sudo", name, f"cd /tmp/film && sh guest.sh {mode}")
     with rows.open(newline="", encoding="ascii") as source:
         trace = list(csv.DictReader(source))
     if not trace or any(int(row["falls"]) for row in trace):
         raise RuntimeError(f"{stem}: no usable chair path")
+    if seconds is not None and len(trace) != seconds * 25:
+        raise RuntimeError(f"{stem}: live capture did not provide a full take")
     return trace, status
 
 
@@ -189,42 +238,51 @@ def path_wobble(points):
             for i, (index, y) in enumerate(window) if 5 <= i < len(window) - 5]
 
 
-def drives(work):
+def drives(work, bridge):
     axes = recording(work)
     write_input(work / "tremor.txt", axes[:6000], lambda _: 0.65)
     input_path = work / "input.txt"
-    write_input(input_path, axes[:3200], lambda index: 0.85 if index > 50 else 0)
+    write_input(input_path, axes[:3200], lambda index: 0.85 if 50 < index <= 1100 else 0)
     raw, _ = run_course(work, 1, "raw", "doorway", "none", input_path)
-    filtered, _ = run_course(work, 2, "filtered", "doorway", "lowpass", input_path)
+    filtered, _ = run_course(work, 2, "01-home", "doorway", "lowpass", input_path,
+                             bridge, DOOR_SECONDS)
     for trace in (raw, filtered):
         if min(float(row["x"]) for row in trace) >= 1.1 or max(float(row["x"]) for row in trace) <= 3.4:
             raise RuntimeError("A doorway path did not show an approach and full crossing")
-    print("PASS Same recorded input. Both chairs cross the doorway.", flush=True)
+    if any(int(row["hits"]) for row in filtered) or float(filtered[-1]["applied"]) != 0:
+        raise RuntimeError("The live doorway take did not finish parked in the room")
+    if float(filtered[8 * 25]["x"]) <= 3.4:
+        raise RuntimeError("The live doorway still is before the chair clears the door")
+    (work / "filtered.csv").write_bytes((bridge / "sim/home3d/build/01-home/steps.csv").read_bytes())
+    print("PASS Same recorded input. Both chairs cross the doorway. The home recorded the filtered run.",
+          flush=True)
 
-    write_input(input_path, [0] * 3400, lambda index: 1 if index > 50 else 0)
-    stair, status = run_course(work, 3, "stair", "stair", "adaptive", input_path)
+    stair_input_ticks = 3000
+    write_input(input_path, [0] * stair_input_ticks, lambda index: 1 if index > 50 else 0)
+    stair, status = run_course(work, 3, "03-stair", "stair", "adaptive", input_path,
+                               bridge, STAIR_SECONDS)
     snapshots = [json.loads(line) for line in status.splitlines() if line.startswith("{")]
     stops = [item for item in snapshots if item["veto_level"] == 2 and item["veto_reason"] == 3
-             and item["braked"] == 1 and 50 < item["seq"] <= 3400]
+             and item["braked"] == 1 and 50 < item["seq"] <= stair_input_ticks]
     if not stops or max(float(row["applied"]) for row in stair) <= 0.1:
         raise RuntimeError("No edge stop was recorded while forward input was held")
     stop_tick = stops[0]["sensor_tick"]
-    last = next((row for row in stair if int(row["tick"]) >= stop_tick), None)
-    if (last is None or float(last["applied"]) or
+    still_index = STILLS["03-stair"] * 25
+    last = stair[still_index]
+    stopped = stair[still_index:]
+    if (int(last["tick"]) < stop_tick or any(float(row["applied"]) for row in stopped) or
             not 0 < float(last["edge_x"]) - float(last["x"]) - 0.30 < 0.70):
         raise RuntimeError("The stopped chair is outside the expected edge clearance")
     print("PASS Chair moves and stops at the edge with forward input held.", flush=True)
     (work / "drive-state.json").write_text(json.dumps(stops[0]), encoding="ascii")
-    # Preserve the measured stop. The live link does not carry guard state, so
-    # leave the earlier rows marked live and label the confirmed stop only.
-    moving = next(i for i, row in enumerate(stair) if float(row["applied"]) > 0)
-    final = stair.index(last)
-    selected = stair[moving:final + 1]
-    last["veto"] = "2"
-    with (work / "stair-shot.csv").open("w", newline="", encoding="ascii") as stream:
-        writer = csv.DictWriter(stream, fieldnames=stair[0])
-        writer.writeheader()
-        writer.writerows(selected)
+
+
+def take_clinic(page, folder, seconds):
+    start = monotonic()
+    first = len(list(folder.glob("*.png")))
+    for index in range(seconds * CLINIC_FPS):
+        sleep(max(0, start + index / CLINIC_FPS - monotonic()))
+        page.screenshot(path=folder / f"{first + index:04d}.png")
 
 
 def clinic(work):
@@ -232,6 +290,8 @@ def clinic(work):
 
     src = work / "source"
     approved = work / "approved.json"
+    frames = work / "clinic"
+    frames.mkdir()
     with running([sys.executable, "-B", src / "src/clinic/clinic.py", "--trace", work / "tremor.txt",
                   "--approved", approved, "--state", work / "drive-state.json", "--port", "0"],
                  cwd=src, stdout=subprocess.PIPE, text=True) as server:
@@ -246,21 +306,26 @@ def clinic(work):
             try:
                 page = browser.new_page(viewport={"width": 1280, "height": 800})
                 page.goto(address, wait_until="load")
-                page.locator("select[name=profile]").select_option("travel")
+                profile = page.locator("select[name=profile]")
+                take_clinic(page, frames, 4)
+                profile.select_option("travel")
                 fit = page.get_by_role("button", name="Fit and review")
-                page.screenshot(path=work / "clinic-1.png")
+                take_clinic(page, frames, 3)
                 fit.click()
                 page.get_by_text("Fit ready for review.", exact=True).wait_for()
+                take_clinic(page, frames, 3)
                 review = page.get_by_role("heading", name="Review proposal")
                 review.evaluate("""heading => {
                   heading.scrollIntoView({block: "start"});
                   window.scrollBy(0, -24);
                 }""")
                 approve = page.get_by_role("button", name="Approve these settings")
-                page.screenshot(path=work / "clinic-2.png")
+                take_clinic(page, frames, 6)
+                approve.scroll_into_view_if_needed()
+                take_clinic(page, frames, 3)
                 approve.click()
                 page.get_by_text("Settings approved for the Travel profile.", exact=True).wait_for()
-                page.screenshot(path=work / "clinic-3.png")
+                take_clinic(page, frames, 5)
                 if json.loads(approved.read_text(encoding="utf-8"))["max_speed_mps"] != 0.8:
                     raise RuntimeError("Approval did not save the Travel speed")
             finally:
@@ -272,9 +337,12 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("mode", choices=("drive", "clinic"))
     parser.add_argument("work", type=Path)
+    parser.add_argument("--bridge", type=Path)
     args = parser.parse_args()
     if args.mode == "drive":
-        drives(args.work)
+        if args.bridge is None:
+            parser.error("--bridge is required for the home recorder")
+        drives(args.work, args.bridge)
     else:
         clinic(args.work)
 

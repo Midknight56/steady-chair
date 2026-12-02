@@ -16,15 +16,18 @@ from fractions import Fraction
 
 
 OUTPUT = Path(__file__).resolve().parents[1] / "evidence/film"
-CLIPS = ("01-door", "02-stair", "03-clinic", "04-numbers", "05-gate")
+CLIPS = ("01-home", "02-door", "03-stair", "04-clinic", "05-numbers", "06-gate")
+LIVE_CLIPS = {"01-home", "03-stair", "04-clinic"}
+CLIP_LIMITS = {"01-home": (10, 15), "02-door": (8, 10)}
 CAPTIONS = (
+    "The QNX controller drives the chair through the door.",
     "Same shaky hand. Steadier path through the door.",
     "The guard stops the chair before the stairs.",
     "The clinician fits and approves the settings.",
     "Wobble cut by about a third. No falls.",
     "Every check passes on a fresh start.",
 )
-STILLS = {"01-door": 9, "02-stair": 9, "05-gate": 4}
+STILLS = {"01-home": 4.36, "02-door": 8, "03-stair": 8}
 BANNED = re.compile(
     r"\b(?:simulat(?:ed|ion|ions)|tests?|fakes?|samples?|demos?|mocks?|sandboxes?|sandbox)\b"
     r"|qemu|godot|physio\s*net|chromium|playwright|ubuntu|\bwsl\b"
@@ -91,17 +94,23 @@ def check_media(output):
                 or rate not in (25, 30) or rate != Fraction(video["r_frame_rate"])
                 or duration * rate != int(video["nb_frames"])):
             raise ValueError(f"{clip.name}: wrong codec, size, frame rate or count")
-        if not 10 <= duration <= 40:
-            raise ValueError(f"{clip.name}: expected 10 to 40 seconds")
+        minimum, maximum = CLIP_LIMITS.get(stem, (10, 40))
+        if not minimum <= duration <= maximum:
+            raise ValueError(f"{clip.name}: expected {minimum} to {maximum} seconds")
         durations.append(duration)
         rates[stem] = int(rate)
         print(f"PASS {clip.name}, {float(duration):.2f} s, {size[0]} x {size[1]}, "
               f"{int(rate)} frames/s, {clip.stat().st_size:,} bytes")
-    if sum(durations) >= 180:
+    total = sum(durations)
+    if total >= 180:
         raise ValueError("Film must be shorter than 180 seconds")
+    live = sum(length for stem, length in zip(CLIPS, durations, strict=True) if stem in LIVE_CLIPS)
+    if live * 2 <= total:
+        raise ValueError("Live footage must take more than half the film")
     if (output / "captions.srt").read_text(encoding="utf-8").strip() != captions(durations).strip():
         raise ValueError("Caption text or clip boundaries differ")
-    print(f"PASS 5 exact captions and {float(sum(durations)):.2f} s of silent video")
+    print(f"PASS {len(CAPTIONS)} exact captions and {float(total):.2f} s of silent video, "
+          f"{float(live):.2f} s live")
     return clips, stills, rates, durations
 
 
@@ -109,24 +118,28 @@ def check_windows(path):
     with path.open(newline="", encoding="utf-8") as stream:
         survey = list(csv.DictReader(stream))
     groups = {}
+    windows = set()
     for row in survey:
         scene = row["capture"]
         seconds = float(row["seconds"])
         if not math.isfinite(seconds) or seconds < 0:
             raise ValueError(f"{scene}: invalid survey time")
-        if row["intersects_monitor"] != "0" or row["user_desktop_windows"] != "0":
+        if row["intersects_monitor"] not in ("", "0") or row["user_desktop_windows"] != "0":
             raise ValueError(f"{scene} at {seconds:g} s: capture appeared on a monitor")
         if row["handle"]:
+            if row["intersects_monitor"] != "0":
+                raise ValueError(f"{scene}: visible window lacks a monitor check")
             left, top, right, bottom = (int(row[key]) for key in ("left", "top", "right", "bottom"))
             if left >= right or top >= bottom:
                 raise ValueError(f"{scene}: invalid window bounds")
             if right >= -2048 and left <= 2048:
                 raise ValueError(f"{scene} at {seconds:g} s: window crossed the reserved x range")
+            windows.add(scene)
         elif any(row[key] for key in ("left", "top", "right", "bottom")):
             raise ValueError(f"{scene}: window bounds without a handle")
         groups.setdefault(scene, set()).add(seconds)
-    if set(groups) != {"door", "stair", "clinic"}:
-        raise ValueError("Window survey must cover the door, stairs and clinic")
+    if set(groups) != LIVE_CLIPS or windows != {"01-home", "03-stair"}:
+        raise ValueError("Window survey must show offscreen home windows and a headless clinic")
     for scene, times in groups.items():
         ordered = sorted(times)
         if len(ordered) < 2 or ordered[0] > 0.1:
