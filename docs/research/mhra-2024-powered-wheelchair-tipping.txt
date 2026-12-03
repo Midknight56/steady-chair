@@ -1,6 +1,11 @@
 https://assets.publishing.service.gov.uk/media/668d3fdc4a94d44125d9cf93/FOI_23_961_final_redaction.pdf#page=2
 
+UK Medicines and Healthcare products Regulatory Agency (MHRA), FOI 23/961, 10 January 2024.
+Request: adverse incidents reported to the MHRA relating to wheelchair tipping in the last 5 years.
+
 Table 2a: The number of adverse incident reports received for powered wheelchairs
+containing Annex A IMDRF code A051202 or words `tip', `tipping' or `tipped' within the failure
+description.
 
 Year  Number of device incident reports
 2018  22
@@ -9,3 +14,6 @@ Year  Number of device incident reports
 2021  19
 2022  13
 2023   2
+
+Use of our Yellow Card scheme by the healthcare sector and members of the public is voluntary
+and it does not provide absolute adverse incident figures.
