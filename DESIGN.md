@@ -44,4 +44,4 @@ The dead band is a fraction of full travel. The shaping exponent and adaptive ga
 5. Input comes from a recorded drive or a gamepad attached to the host. The guest receives network input. There is no guest USB joystick claim.
 6. The film uses the 3D home on the host in Godot 4.7.2. Repeatable tests use plain C, a fixed step and one simulated clock.
 
-The chosen test step and its evidence are recorded in [the handoff](docs/HANDOFF-foundation.md). The world exchange is specified in [the link contract](docs/WORLD-LINK.md).
+The world exchange is specified in [the link contract](docs/WORLD-LINK.md).
