@@ -13,7 +13,8 @@ if [[ ! $trials =~ ^[1-9][0-9]{0,2}$ ]] || (( trials % 2 || $# > 1 )); then
 fi
 
 source scripts/lib/guest.sh
-export CHAIR_GUEST_BACKEND=qvm QVM_TIMEOUT=1200
+# Five arms of 100 approaches under load: 1200 s was enough for three arms, not five, on a shared PC.
+export CHAIR_GUEST_BACKEND=qvm QVM_TIMEOUT=2100
 if [[ ! ${QVM_MAX:-} =~ ^[1-9][0-9]?$ ]] || (( QVM_MAX > 12 )); then
     export QVM_MAX=12
 fi
