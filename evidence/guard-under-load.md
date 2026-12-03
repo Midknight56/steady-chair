@@ -1,33 +1,39 @@
-# Guard falls under processor load
+# Guard and backup brake under processor load
 
-Build commit `3b49f5819c0715ab6e5fb1882321e421babe80dd`. Each command ran both priorities on one QNX guest, with the normal drive, filter and guard. Each priority used the same 100 seeded approaches, split evenly between stair and kerb.
+Build commit `3b0306f48415943bd233db248d6845f8d7c077f2`. All three runs used the same seeded paths, headings and forward requests on one test machine. Each run split its approaches evenly between a stair and a kerb.
 
 ```bash
 source ~/qnx800/qnxsdp-env.sh
-CHAIR_GUEST_NAME=steady-chair-g5-2 bash src/guard/t5-load-guest.sh 100 1
-CHAIR_GUEST_NAME=steady-chair-g5-2 bash src/guard/t5-load-guest.sh 100 2
+CHAIR_GUEST_NAME=steady-chair-g5-503 timeout -k 30 1200 bash src/guard/t5-load-guest.sh 100
 ```
 
-The filter and the busy loops ran at priority 20. Each loop was tied to one guest processor. The loops left gaps for guest services and the lower priority guard. For the heavier run, a second loop on each processor ran in a different part of the cycle.
+| Part | Priority |
+| --- | ---: |
+| Shell that stops the load | 45 |
+| Guard in the first run | 40 |
+| World, driver and drive | 30 |
+| Filter and one continuous loop on each of the 2 processors | 20 |
+| Guard in the second and third runs | 10 |
 
-The world started each chair near the edge at a seeded heading. The driver sent a seeded forward request through the filter. A fall means the world reported that a wheel lost support. To count a stop, the chair had to move and then hold the edge brake while still receiving forward requests.
+The world and driver stand in for the room and the person. The drive stands in for a motor controller. Both test builds keep the drive at priority 30 while it handles messages from tasks at other priorities. The third build also switches off the drive's brake on missing guard renewals. Both drive builds are for this check only. [Message priority rules](https://www.qnx.com/developers/docs/8.0/com.qnx.doc.neutrino.sys_arch/topic/ipc_Priority_inheritance_messages.html)
+
+Each approach starts the world and controller fresh. The guard releases the startup brake, and the driver starts the load when the wheels first move. Both loops stay active through the outcome. The world reports a fall when a wheel loses support. A stop requires still wheels across fresh readings while the driver keeps asking to move. The drive reports whether an edge stop came from the guard or the backup brake came on after the guard stopped renewing permission to move.
 
 ## Live output
 
 ```text
-T5 load: 2 guest CPUs, 1 priority 20 busy loops per CPU
-T5 load: falls with the guard at priority 40: 0 of 100
-T5 load: falls with the guard at priority 10: 0 of 100
-T5 load PASS
-
-T5 load: 2 guest CPUs, 2 priority 20 busy loops per CPU
-T5 load: falls with the guard at priority 40: 0 of 100
-T5 load: falls with the guard at priority 10: 0 of 100
+T5 load: guard at priority 40: 0 falls of 100, 100 stopped by the guard, 0 stopped by the drive's guard backstop
+T5 load: guard at priority 10: 0 falls of 100, 0 stopped by the guard, 100 stopped by the drive's guard backstop
+T5 load: guard at priority 10, backstop off (control build): 100 falls of 100, 0 stopped by the guard
 T5 load PASS
 ```
 
-Both load settings gave the same fall counts. The underlying output is in [the live receipt](../src/guard/t5-load-after.txt). The [starting revision receipt](../src/guard/t5-load-before.txt) records the missing build target before the change.
+At priority 10, the guard missed its renewal under load. The drive caught the missed renewal and stopped the chair. With that brake off, the guard did not stop the chair before a wheel lost support.
 
-A separate run on `steady-chair-g5-3` tried a continuous `while :; do :; done` loop at priority 20 on each processor. The guest command timed out with exit 124 before it returned any fall counts. The two completed comparisons used the busy loops with gaps shown above.
+## Test gate row
 
-`make test` passed. The world link check forced one crossing at each edge and received one fall record for each crossing. The gate row kept both count lines on success and marked a missing outcome as a failure. All three guests started for this work were shut down.
+| Row | Checks | Result | Counts | Time |
+| --- | --- | --- | --- | --- |
+| T5 load | Falls and stop reasons under continuous processor load | PASS | T5 load: guard at priority 40: 0 falls of 100, 100 stopped by the guard, 0 stopped by the drive's guard backstop<br>T5 load: guard at priority 10: 0 falls of 100, 0 stopped by the guard, 100 stopped by the drive's guard backstop<br>T5 load: guard at priority 10, backstop off (control build): 100 falls of 100, 0 stopped by the guard |  |
+
+[Saved counts](../src/guard/t5-load-after.txt) · [Earlier starting check](../src/guard/t5-load-before.txt)

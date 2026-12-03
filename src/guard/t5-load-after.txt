@@ -1,9 +1,4 @@
-T5 load: 2 guest CPUs, 1 priority 20 busy loops per CPU
-T5 load: falls with the guard at priority 40: 0 of 100
-T5 load: falls with the guard at priority 10: 0 of 100
-T5 load PASS
-
-T5 load: 2 guest CPUs, 2 priority 20 busy loops per CPU
-T5 load: falls with the guard at priority 40: 0 of 100
-T5 load: falls with the guard at priority 10: 0 of 100
+T5 load: guard at priority 40: 0 falls of 100, 100 stopped by the guard, 0 stopped by the drive's guard backstop
+T5 load: guard at priority 10: 0 falls of 100, 0 stopped by the guard, 100 stopped by the drive's guard backstop
+T5 load: guard at priority 10, backstop off (control build): 100 falls of 100, 0 stopped by the guard
 T5 load PASS
