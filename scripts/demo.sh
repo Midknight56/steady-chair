@@ -13,7 +13,7 @@ trap 'rm -rf -- "$work"' EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
 
-source ~/qnx800/qnxsdp-env.sh
+source ~/qnx800/qnxsdp-env.sh >/dev/null
 source scripts/lib/qvm.sh
 echo 'Building...'
 mkdir "$work/source"
