@@ -15,6 +15,8 @@ Steady Chair smooths joystick shake from hand tremor and uses a separate guard t
 
 ## In short
 
+Film, 80 s, captions on: [watch the film](../../evidence/film/steady-chair-film.mp4)
+
 Hand tremor can make a power wheelchair joystick hard to hold steady. Steady Chair filters the steering input. The filter follows limits approved by a clinician. A separate guard can slow or stop the chair when the sensors see a drop.
 
 ## What it does

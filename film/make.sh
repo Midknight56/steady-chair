@@ -80,3 +80,6 @@ mkdir -p evidence/film
 cp "$work/evidence/"* evidence/film/
 rm -f -- evidence/film/{01-door,02-stair,03-clinic,04-numbers,05-gate}.mp4 \
     evidence/film/{01-door,02-stair,05-gate}.png
+
+# One film with the captions burned in.
+bash film/join.sh evidence/film
