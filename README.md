@@ -1,4 +1,4 @@
-﻿# Steady Chair
+# Steady Chair
 
 A power wheelchair controller on QNX 8.0 ([build steps](BUILD.md)) that smooths hand tremor out of the joystick and stops the chair before a stair edge or a kerb.
 
@@ -10,7 +10,7 @@ A power wheelchair controller on QNX 8.0 ([build steps](BUILD.md)) that smooths 
 
 **Design.** The clinic fits the filter from 30 seconds of recorded steering. A clinician reviews the drive report and approves a Room or Travel profile. The controller rejects invalid settings. The home replays show a doorway drive and a stair stop. [Clinic page](src/clinic/clinic.py) · [Settings check](src/filter/t4-settings-after.txt) · [Home](sim/home3d/README.md)
 
-**Potential Impact.** In a survey of adult power wheelchair users, 28.3 percent had multiple sclerosis. Steady Chair is for drivers whose hands shake on a joystick. In replay, the slower Room profile improved doorway passes and the guard stopped the chair at drops. [Survey](docs/research/README.md) · [Door profile](src/filter/t4-door-profile-after.txt) · [Guard results](src/guard/t5-after.txt)
+**Potential Impact.** Steady Chair is for power wheelchair drivers whose hands shake. In a survey of adult power wheelchair users, 28.3 percent had multiple sclerosis. The UK regulator lists “22” powered wheelchair tipping reports for 2018. In replay, the guard had 0 falls in 10,000 stair and kerb approaches, against 10,000 for a 0.4 m/s speed cap. [Survey](docs/research/README.md) · [Tipping reports](docs/research/mhra-2024-powered-wheelchair-tipping.txt) · [Guard results](src/guard/t5-after.txt)
 
 **Innovation & AI Creativity.** The filter uses the driver's main tremor frequency to choose tones and adjusts their strength as the hand moves. On recordings set aside from tuning, it removed a median of 57.08 percent of tremor band shake without adding step delay. [Bench report](bench/report.md) · [Clinic page](src/clinic/clinic.py)
 
@@ -33,6 +33,18 @@ The gate starts a fresh QNX test machine for each test, stops it after, and writ
 
 ## Check it
 
+Each setup ran the same 10,000 stair and kerb approaches for up to 11 s. Mean time uses the approaches that came within 1 m of the edge. [Guard comparison](src/guard/t5-after.txt)
+
+| Setup | Falls | Reached 1 m | Mean time | Results |
+| --- | ---: | ---: | ---: | --- |
+| No guard or cap | 10,000 | 10,000 | 1.35 s | [T5 output](src/guard/t5-after.txt) |
+| Separate guard | 0 | 10,000 | 1.93 s | [T5 output](src/guard/t5-after.txt) |
+| Guard in the filter loop | 0 | 10,000 | 1.93 s | [T5 output](src/guard/t5-after.txt) |
+| Slow zone at 0.4 m/s inside 1 m, no stop | 10,000 | 10,000 | 1.35 s | [T5 output](src/guard/t5-after.txt) |
+| Fixed cap at 0.4 m/s | 10,000 | 10,000 | 3.03 s | [T5 output](src/guard/t5-after.txt) |
+| Fixed cap at 0.2 m/s | 5,279 | 9,982 | 5.84 s | [T5 output](src/guard/t5-after.txt) |
+| Fixed cap at 0.1 m/s | 0 | 4,442 | 8.12 s | [T5 output](src/guard/t5-after.txt) |
+
 | Claim | Where to look |
 | --- | --- |
 | Guard: 0 falls in 10,000 approaches, 10,000 falls with the guard off | [src/guard/t5-after.txt](src/guard/t5-after.txt) |
@@ -41,6 +53,8 @@ The gate starts a fresh QNX test machine for each test, stops it after, and writ
 | Noisy drop readings: 0 falls and 10,000 stops held in 10,000 approaches each at 5% and 20% missed updates | [src/guard/t5-noisy-after.txt](src/guard/t5-noisy-after.txt) |
 | Our drive device brakes when commands stop (QEMU) | [evidence/brake-on-silence.md](evidence/brake-on-silence.md) |
 | Over the same 11 s and paths, speed caps of 0.4 and 0.2 m/s gave 10,000 and 5,279 falls. At 0.1 m/s there were 0 falls, but only 4,442 of 10,000 got within 1 m of the edge, in 8.12 s on average. With the guard and no cap, all 10,000 reached that point in 1.93 s on average and stopped 0.58 m short on average | [Guard and cap results](src/guard/t5-after.txt) |
+| Falls and stop reasons under processor load for the separate guard and the guard in the filter loop | [load counts](src/guard/t5-load-after.txt) |
+| The UK regulator's table lists “22” powered wheelchair tipping reports for 2018. The reports are voluntary | [Published table](https://assets.publishing.service.gov.uk/media/668d3fdc4a94d44125d9cf93/FOI_23_961_final_redaction.pdf#page=2), [saved excerpt](docs/research/mhra-2024-powered-wheelchair-tipping.txt) |
 | Given 80 s per approach, every speed cap falls 10,000 times; the guard 0 | [src/guard/t5-80s-after.txt](src/guard/t5-80s-after.txt) |
 | Sensor age: falls, false stops and time to the edge | [Host sweep](evidence/sensor-age.md) |
 | In an 815 mm doorway with an 800 mm chair, the slower Room profile raised passes from 57.8 to 69.6 per 100 with the adaptive filter across nine driver styles | [Door profile results](src/filter/t4-door-profile-after.txt), [door width standard](docs/research/ada-404-2-3.txt) |

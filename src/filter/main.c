@@ -1,5 +1,8 @@
 #include "loop.h"
 #include "chair_wait.h"
+#ifdef CHAIR_FILTER_T5_INLINE_GUARD
+#include "../guard/guard.h"
+#endif
 
 #include <errno.h>
 #include <fcntl.h>
@@ -48,6 +51,19 @@ static uint64_t now_ns(void)
     return (uint64_t)now.tv_sec * CHAIR_NS_PER_SEC + now.tv_nsec;
 }
 
+#ifdef CHAIR_FILTER_T5_INLINE_GUARD
+static int inline_guard_fd;
+
+static int poll_inline_guard(int state_fd)
+{
+    static chair_guard_t guard;
+    chair_state_t state = {0};
+    int err = devctl(state_fd, CHAIR_DCMD_STATE, &state, sizeof(state), NULL);
+    chair_veto_t veto = chair_guard_evaluate(&guard, err ? NULL : &state, now_ns());
+    return devctl(inline_guard_fd, CHAIR_DCMD_VETO, &veto, sizeof(veto), NULL);
+}
+#endif
+
 static int send_drive(int fd, chair_drive_t *wanted)
 {
     const uint64_t allowance = CHAIR_DRIVE_VALID_MS * CHAIR_NS_PER_MS;
@@ -95,9 +111,19 @@ static int serve(int chid, int fd, chair_loop_t *loop, int single, const char *s
         if (!single) {
             uint64_t now = now_ns();
             chair_drive_t drive;
+#ifdef CHAIR_FILTER_T5_INLINE_GUARD
+            bool guard_due = now >= loop->next_ns;
+#endif
             int err = chair_loop_tick(loop, now, &drive);
             if (err != 0 && err != EAGAIN)
                 return err;
+#ifdef CHAIR_FILTER_T5_INLINE_GUARD
+            if (guard_due) {
+                int guard_error = poll_inline_guard(fd);
+                if (guard_error)
+                    return guard_error;
+            }
+#endif
             if (!err) {
                 /* Account for time spent computing the command before submitting it. */
                 now = now_ns();
@@ -186,7 +212,13 @@ int main(int argc, char **argv)
         perror("set settings signal");
         return 1;
     }
+#ifdef CHAIR_FILTER_T5_INLINE_GUARD
+    inline_guard_fd = chair_open_wait(CHAIR_GUARD_DEVICE, O_WRONLY, CHAIR_DEVICE_WAIT_MS);
+    if (inline_guard_fd < 0) { perror("open guard"); return 1; }
+    int fd = chair_open_wait(CHAIR_DEVICE, O_RDWR, CHAIR_DEVICE_WAIT_MS);
+#else
     int fd = chair_open_wait(CHAIR_DEVICE, O_WRONLY, CHAIR_DEVICE_WAIT_MS);
+#endif
     if (fd < 0) { perror("open drive"); return 1; }
     int chid = ChannelCreate(_NTO_CHF_DISCONNECT | _NTO_CHF_FIXED_PRIORITY);
     dispatch_t *dispatch = chid < 0 ? NULL : dispatch_create_channel(chid, 0);
@@ -206,6 +238,9 @@ int main(int argc, char **argv)
     }
     name_detach(service, 0);
     close(fd);
+#ifdef CHAIR_FILTER_T5_INLINE_GUARD
+    close(inline_guard_fd);
+#endif
     if (err)
         fprintf(stderr, "filter: %s\n", strerror(err));
     return err != 0;
