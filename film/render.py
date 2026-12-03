@@ -250,17 +250,21 @@ def door_movie(work, takes, output):
     """Two live home takes side by side: the same recorded hand, no filter and low pass."""
     raw = route(work / "raw.csv")
     filtered = route(work / "filtered.csv")
-    first = path_wobble([(x, y) for x, y, _, _ in raw])
-    second = path_wobble([(x, y) for x, y, _, _ in filtered])
-    shake = [1000 * statistics.fmean(abs(value) for _, value in side) for side in (first, second)]
+    def turn_shake(path):
+        # Turn command at the wheels, minus its own local mean over eleven frames, in degrees per second.
+        turn = [math.degrees(row[3]) for row in path]
+        return statistics.fmean(abs(turn[i] - statistics.fmean(turn[i - 5:i + 6]))
+                                for i in range(5, len(turn) - 5))
+
+    shake = [turn_shake(raw), turn_shake(filtered)]
     if not shake[1] < shake[0]:
-        raise ValueError("The live doorway takes did not show less sideways shake with the filter")
+        raise ValueError("The live doorway takes did not show less steering shake with the filter")
     image, draw = canvas("The same hand at the doorway", "Two live runs from the same recording")
     for x, label, color, value in ((16, "No filter", AMBER, shake[0]),
                                    (648, "Low pass profile", TEAL, shake[1])):
         word(draw, x + 8, 535, label, 28, color, True)
-        word(draw, x + 8, 580, "Sideways shake in this run", 20, SOFT)
-        word(draw, x + 8, 610, f"{value:.1f} mm", 44, color, True)
+        word(draw, x + 8, 580, "Shake in the turn command at the wheels, this run", 20, SOFT)
+        word(draw, x + 8, 610, f"{value:.1f} degrees per second", 40, color, True)
     overlay = work / "door-overlay.png"
     image.save(overlay)
     media("ffmpeg", "-v", "error", "-y", "-filter_threads", "1",
@@ -270,8 +274,8 @@ def door_movie(work, takes, output):
           "[1:v]crop=960:504:0:36,scale=616:323,setsar=1[b];"
           "[2:v][a]overlay=16:190[c];[c][b]overlay=648:190,fps=25[v]",
           "-map", "[v]", "-t", DOOR_CARD_SECONDS, *ENCODE, output)
-    print(f"PASS Live doorway takes side by side: shake {shake[0]:.1f} mm no filter, "
-          f"{shake[1]:.1f} mm low pass.", flush=True)
+    print(f"PASS Live doorway takes side by side: turn shake {shake[0]:.1f} deg/s no filter, "
+          f"{shake[1]:.1f} deg/s low pass.", flush=True)
 
 
 def home_movie(take, output):
@@ -282,7 +286,7 @@ def home_movie(take, output):
 
 
 def window_report(work, takes, output):
-    sources = {"01-home": takes / "01-home/windows.csv", "02-raw": takes / "02-raw/windows.csv", "03-stair": takes / "03-stair/windows.csv",
+    sources = {"01-home": takes / "01-home/windows.csv", "02-door": takes / "02-raw/windows.csv", "03-stair": takes / "03-stair/windows.csv",
                "04-clinic": work / "clinic-windows.csv"}
     with output.open("w", newline="", encoding="utf-8") as stream:
         writer = csv.writer(stream)

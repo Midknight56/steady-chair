@@ -17,7 +17,7 @@ from fractions import Fraction
 
 OUTPUT = Path(__file__).resolve().parents[1] / "evidence/film"
 CLIPS = ("01-home", "02-door", "03-stair", "04-clinic", "05-numbers", "06-gate")
-LIVE_CLIPS = {"01-home", "03-stair", "04-clinic"}
+LIVE_CLIPS = {"01-home", "02-door", "03-stair", "04-clinic"}
 CLIP_LIMITS = {"01-home": (10, 15), "02-door": (8, 10)}
 CAPTIONS = (
     "The QNX controller drives the chair through the door.",
@@ -138,7 +138,7 @@ def check_windows(path):
         elif any(row[key] for key in ("left", "top", "right", "bottom")):
             raise ValueError(f"{scene}: window bounds without a handle")
         groups.setdefault(scene, set()).add(seconds)
-    if set(groups) != LIVE_CLIPS or windows != {"01-home", "03-stair"}:
+    if set(groups) != LIVE_CLIPS or windows != {"01-home", "02-door", "03-stair"}:
         raise ValueError("Window survey must show offscreen home windows and a headless clinic")
     for scene, times in groups.items():
         ordered = sorted(times)
