@@ -2,9 +2,10 @@ PASS 01-home.mp4, 12.00 s, 1280 x 720, 25 frames/s, 433,829 bytes
 PASS 02-door.mp4, 9.00 s, 1280 x 720, 25 frames/s, 238,012 bytes
 PASS 03-stair.mp4, 12.00 s, 1280 x 720, 25 frames/s, 501,830 bytes
 PASS 04-clinic.mp4, 24.00 s, 1280 x 720, 25 frames/s, 376,179 bytes
-PASS 05-numbers.mp4, 11.00 s, 1280 x 720, 25 frames/s, 262,094 bytes
-PASS 06-gate.mp4, 12.00 s, 1280 x 720, 25 frames/s, 191,505 bytes
+PASS 05-priority.mp4, 11.00 s, 1280 x 720, 25 frames/s, 266,191 bytes
+PASS 06-gate.mp4, 12.00 s, 1280 x 720, 25 frames/s, 220,262 bytes
 PASS 6 exact captions and 80.00 s of silent video, 80.00 s live
-PASS 195 window observations clear of all monitors and the reserved x range
+PASS Ten recorded gate rows and the live checks agree
+PASS 177 window observations clear of all monitors and the reserved x range
 PASS 3 stills match the clips
 PASS 0 hits across 44 images

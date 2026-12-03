@@ -8,18 +8,20 @@ from functools import lru_cache
 import math
 from pathlib import Path
 import re
+import shutil
 import statistics
 import subprocess
+import sys
 
 from PIL import Image, ImageDraw, ImageFont
 
 from capture import CLINIC_FPS, path_wobble
-from check import CLIPS, STILLS, captions, frame, media, probe
+from check import CLIPS, STILLS, TIMING_NOTE, captions, frame, gate_report, media, probe
 
 
 WIDTH, HEIGHT, RATE = 1280, 720, 25
 DOOR_CARD_SECONDS = 9
-NUMBERS_SECONDS = 11
+PRIORITY_SECONDS = 11
 GATE_SECONDS = 12
 INK = "#F2F6F4"
 SOFT = "#AEC4CC"
@@ -182,35 +184,108 @@ def path_frames(work):
         yield image
 
 
-def guard_numbers(work):
-    guard = (work / "source/src/guard/t5-after.txt").read_text(encoding="utf-8")
-    if "0 stair falls, 0 kerb falls, 10000 stops held in 10000 approaches" not in guard:
-        raise ValueError("The guard evidence does not match the film")
-    cap = re.search(r"^T5 cap 0\.4 m/s, no guard: (\d+) falls", guard, re.M)
-    if cap is None or cap.group(1) != "10000":
-        raise ValueError("The speed cap evidence does not match the film")
+def priority_record(work):
+    load = (work / "priority-load.txt").read_text(encoding="utf-8")
+    policy = (work / "priority-policy.txt").read_text(encoding="utf-8")
+    accepted = "priority 20 accepted (EOK), current priority 20"
+    refused = "priority 21 refused (Operation not permitted), current priority 20"
+    required_policy = {f"T6 policy PASS: {line}" for line in (accepted, refused)}
+    cores = re.findall(r"^Core (\d+) busy loop priority (\d+)$", load, re.M)
+    if cores != [("0", "20"), ("1", "20")] or not required_policy <= set(policy.splitlines()):
+        raise ValueError("Missing two checked busy loops or the filter's priority refusal")
+    if not load.rstrip().endswith("T5 load PASS"):
+        raise ValueError("The guest did not finish the load check")
+
+    recordings = []
+    gate = (work / "evidence/gate-run.md").read_text(encoding="utf-8")
+    for priority in (40, 10):
+        wheels = [(int(tick), float(left), float(right), int(braked))
+                  for tick, left, right, braked in re.findall(
+                      rf"^Wheels {priority} (\d+) (-?[\d.]+) (-?[\d.]+) ([01])$", load, re.M)]
+        counts = [tuple(map(int, fields)) for fields in re.findall(
+            rf"^Counts {priority} (\d+) (\d+) (\d+) (\d+) (\d+)$", load, re.M)]
+        if (len(wheels) < 2 or min(wheels[0][1:3]) <= 0 or wheels[0][3] != 0
+                or wheels[-1][1:] != (0, 0, 1)
+                or any(a[0] >= b[0] for a, b in zip(wheels, wheels[1:]))):
+            raise ValueError(f"Priority {priority}: missing live wheel motion or the held brake")
+        if not counts:
+            raise ValueError(f"Priority {priority}: missing approach counts")
+        total = len(counts)
+        first_stop = (0, 1, 0) if priority == 40 else (0, 0, 1)
+        if counts[0][2:] != first_stop:
+            raise ValueError(f"Priority {priority}: the recorded first stop has the wrong cause")
+        previous = (0, 0, 0)
+        for index, (done, trials, falls, guard, backstop) in enumerate(counts, 1):
+            outcomes = (falls, guard, backstop)
+            changes = sorted(new - old for new, old in zip(outcomes, previous, strict=True))
+            if (done, trials) != (index, total) or changes != [0, 0, 1]:
+                raise ValueError(f"Priority {priority}: approach counts are incomplete")
+            previous = outcomes
+        summary = (f"T5 load: guard at priority {priority}: {falls} falls of {trials}, "
+                   f"{guard} stopped by the guard, {backstop} stopped by the drive's guard backstop")
+        if summary not in load.splitlines() or summary not in gate:
+            raise ValueError(f"Priority {priority}: the live counts and gate summary differ")
+        recordings.append((priority, wheels, counts))
+    if len(recordings[0][2]) != len(recordings[1][2]):
+        raise ValueError("The two priorities ran different numbers of approaches")
+    return cores, recordings, accepted, refused
 
 
-def kerb_movie(work, takes, output):
-    """The live kerb take with the guard result from 10,000 approaches under it."""
-    guard_numbers(work)
-    image = Image.new("RGB", (WIDTH, HEIGHT), BG)
-    draw = ImageDraw.Draw(image)
-    draw.rounded_rectangle((43, 556, 631, 700), radius=15, fill=PANEL)
-    draw.rounded_rectangle((649, 556, 1237, 700), radius=15, fill=PANEL)
-    word(draw, 67, 568, "0 falls", 56, TEAL, True)
-    word(draw, 67, 640, "with the guard, 10,000 stair and kerb approaches", 20, SOFT)
-    word(draw, 673, 568, "10,000 falls", 56, AMBER, True)
-    word(draw, 673, 640, "with a 0.4 m/s speed cap alone, same paths and time", 20, SOFT)
-    overlay = work / "kerb-overlay.png"
-    image.save(overlay)
-    media("ffmpeg", "-v", "error", "-y", "-filter_threads", "1",
-          "-i", overlay, "-i", takes / "05-kerb/chair.avi", "-filter_complex",
-          "[1:v]crop=960:504:0:36,scale=1032:542,setsar=1,tpad=stop_mode=clone:stop_duration=3[a];[0:v][a]overlay=124:6,fps=25[v]",
-          "-map", "[v]", "-t", NUMBERS_SECONDS, *ENCODE, output)
+def priority_movie(cores, recordings, accepted, refused):
+    span = max(wheels[-1][0] - wheels[0][0] for _, wheels, _ in recordings)
+    top_speed = max(speed for _, wheels, _ in recordings for row in wheels for speed in row[1:3])
+    approach_frames = 3 * RATE
+    count_frames = 4 * RATE
+    for i in range(PRIORITY_SECONDS * RATE):
+        detail = ("Two approaches replayed from live QNX wheel and brake readings"
+                  if i <= approach_frames else "Recorded approaches and stop counts from the same QNX run")
+        image, draw = canvas("Who stops the chair under load?",
+                             detail)
+        draw.rounded_rectangle((44, 184, 1236, 227), 10, fill=PANEL)
+        word(draw, 64, 195, "Load in both runs", 20, SOFT, True)
+        for panel, (core, priority) in enumerate(cores):
+            x = 314 + panel * 450
+            word(draw, x, 195, f"Core {core}    Busy loop at priority {priority}", 20, AMBER, True)
+        for panel, (priority, wheels, counts) in enumerate(recordings):
+            x = 44 + panel * 605
+            color = (TEAL, AMBER)[panel]
+            draw.rounded_rectangle((x, 238, x + 587, 557), 14, fill=PANEL)
+            word(draw, x + 20, 253, f"Guard priority {priority}", 32, color, True)
+            word(draw, x + 22, 294, "Drive backstop on", 20, SOFT)
+            tick = wheels[0][0] + i * span / approach_frames
+            seen = [row for row in wheels if row[0] <= tick]
+            _, left, right, braked = seen[-1]
+            if len(seen) == len(wheels):
+                stop = "Guard holds brake" if counts[0][3] else "Backstop holds brake"
+            else:
+                stop = "Brake set" if braked else "Chair moving"
+            word(draw, x + 22, 331, stop, 22, color, True)
+            word(draw, x + 565, 334, f"Wheels {left:.4f} / {right:.4f} m/s", 19, INK, anchor="rt")
+            draw.line((x + 24, 426, x + 563, 426), fill=GRID, width=2)
+            for wheel, ink, width in ((1, color, 5), (2, INK, 2)):
+                points = [(x + 24 + 539 * (row[0] - wheels[0][0]) / span,
+                           426 - 58 * row[wheel] / top_speed) for row in seen]
+                if len(points) > 1:
+                    draw.line(points, fill=ink, width=width)
+            progress = min(len(counts), max(0, (i - approach_frames) * len(counts) // count_frames))
+            draw.rounded_rectangle((x + 22, 532, x + 565, 539), 3, fill=GRID)
+            if progress:
+                done, total, falls, guard, backstop = counts[progress - 1]
+                word(draw, x + 22, 451, f"{guard} guard stops", 24, TEAL, True)
+                word(draw, x + 280, 451, f"{backstop} backstop stops", 24, AMBER, True)
+                word(draw, x + 22, 495, f"{done} of {total} approaches", 22, SOFT)
+                word(draw, x + 565, 495, f"{falls} falls", 22, INK, True, anchor="rt")
+                draw.rounded_rectangle((x + 22, 532, x + 22 + 543 * done / total, 539), 3, fill=color)
+            else:
+                word(draw, x + 22, 495, "Same first approach under load", 22, SOFT)
+        if i >= approach_frames + count_frames:
+            draw.rounded_rectangle((44, 574, 1236, 655), 12, fill=PANEL)
+            word(draw, 64, 586, f"Filter: {accepted}", 20, SOFT)
+            word(draw, 64, 615, f"Filter: {refused}", 23, INK, True)
+        yield image
 
 
-GATE_PLAY_SECONDS = 9
+GATE_PLAY_SECONDS = 7
 ANSI = re.compile(r"\x1b\[[0-9;?]*[A-Za-z]")
 
 
@@ -222,12 +297,12 @@ def terminal_text(raw):
     return lines
 
 
-def gate_movie(work, output):
+def gate_movie(work):
     """Replay the terminal of a real gate run recorded during the film build."""
     log = (work / "gate.log").read_bytes()
     if log.startswith(b"Script started"):
         log = log[log.index(b"\n") + 1:]
-    events = []
+    chunks = []
     clock = 0.0
     end = 0
     for row in (work / "gate.timing").read_text(encoding="ascii").split("\n"):
@@ -235,26 +310,35 @@ def gate_movie(work, output):
             delay, length = row.split()
             clock += float(delay)
             end += int(length)
-            events.append((clock, end))
-    final = "\n".join(terminal_text(log[:events[-1][1]]))
-    if not re.search(r"^Red: 0 of 8\. Total time \d+ s\.$", final, re.M):
-        raise ValueError("The recorded gate run did not end with Red: 0 of 8")
-    total = events[-1][0]
-    mono = ImageFont.truetype(str(FONT_DIR / "DejaVuSansMono.ttf"), 13)
-    measured, image = None, None
+            chunks.append((clock, end))
+    rows, summary = gate_report("\n".join(terminal_text(log[:chunks[-1][1]])))
+    if (rows, summary) != gate_report((work / "evidence/gate-run.md").read_text(encoding="utf-8")):
+        raise ValueError("The live gate output differs from the saved table")
+    moments = []
+    for row, label in rows:
+        marker = f"Running {row}. {label}".encode()
+        offset = log.index(marker) + len(marker)
+        moments.append(next(when for when, end in chunks if end >= offset))
+    total = chunks[-1][0]
     for i in range(GATE_SECONDS * RATE):
-        moment = min(total, i / RATE * total / GATE_PLAY_SECONDS)
-        upto = max([size for when, size in events if when <= moment], default=0)
-        if upto != measured:
-            image, draw = canvas("Every check passes",
-                                 f"A real gate run on fresh QNX machines: {total:.0f} s shown in {GATE_PLAY_SECONDS} s")
-            draw.rounded_rectangle((32, 186, 1248, 704), radius=14, fill="#0B151C", outline=GRID, width=2)
-            shown = ["$ bash scripts/gate.sh", *[line for line in terminal_text(log[:upto])
-                                                  if line.strip() and not line.startswith(("QNX_", "MAKEFLAGS"))]]
-            for row, line in enumerate(shown[-28:]):
-                draw.text((48, 198 + row * 17.6), line[:150], font=mono,
-                          fill=TEAL if line.startswith("Red:") else INK)
-            measured = upto
+        complete = i >= GATE_PLAY_SECONDS * RATE
+        moment = i / RATE * total / GATE_PLAY_SECONDS
+        title = "All ten checks pass" if complete else "Steady Chair checks in progress"
+        image, draw = canvas(title, "Recorded run on fresh QNX machines, sped up")
+        for index, ((row, label), started) in enumerate(zip(rows, moments, strict=True)):
+            y = 183 + 42 * index
+            active = moment >= started
+            fill = PANEL if index % 2 == 0 or active else BG
+            draw.rounded_rectangle((44, y, 1236, y + 39), 7, fill=fill)
+            word(draw, 61, y + 8, row, 23, TEAL if active else SOFT, True)
+            word(draw, 183, y + 8, label, 23, INK if active else SOFT)
+            if complete:
+                word(draw, 1209, y + 8, "PASS", 23, TEAL, True, anchor="rt")
+            elif active and (index == len(moments) - 1 or moment < moments[index + 1]):
+                word(draw, 1209, y + 8, "Running", 23, AMBER, True, anchor="rt")
+        if complete:
+            word(draw, 48, 620, summary, 29, TEAL, True)
+        word(draw, 49, 659, TIMING_NOTE, 19, SOFT)
         yield image
 
 
@@ -279,21 +363,6 @@ def numbers(work):
     draw.line((43, 491, 1235, 491), GRID, width=2)
     word(draw, 43, 534, "0 falls", 70, TEAL, True)
     word(draw, 315, 564, "Across 10,000 stair and kerb approaches", 34, SOFT)
-    return image
-
-
-def gate(work):
-    data = (work / "source/evidence/gate-3-runs.md").read_text(encoding="utf-8")
-    results = re.findall(r"^\| ([123]) \| [0-9a-f]+ \| (8 of 8) \|$", data, re.M)
-    if results != [("1", "8 of 8"), ("2", "8 of 8"), ("3", "8 of 8")]:
-        raise ValueError("Three passing fresh starts must be on record")
-    image, draw = canvas("Every check passes", "Three fresh starts in a row")
-    for i, (run, score) in enumerate(results):
-        x = 43 + i * 403
-        draw.rounded_rectangle((x, 234, x + 386, 552), radius=18, fill=PANEL)
-        word(draw, x + 193, 270, f"Run {run}", 34, SOFT, anchor="mt")
-        word(draw, x + 193, 349, score, 77, TEAL, True, anchor="mt")
-        word(draw, x + 193, 473, "checks passed", 24, INK, anchor="mt")
     return image
 
 
@@ -351,7 +420,7 @@ def door_movie(work, takes, output):
           "[2:v][a]overlay=16:190[c];[c][b]overlay=648:190,fps=25[v]",
           "-map", "[v]", "-t", DOOR_CARD_SECONDS, *ENCODE, output)
     print(f"PASS Live doorway takes side by side: turn shake {shake[0]:.1f} deg/s no filter, "
-          f"{shake[1]:.1f} deg/s low pass.", flush=True)
+          f"{shake[1]:.1f} deg/s low pass.", file=sys.stderr, flush=True)
 
 
 def home_movie(take, output):
@@ -362,7 +431,8 @@ def home_movie(take, output):
 
 
 def window_report(work, takes, output):
-    sources = {"01-home": takes / "01-home/windows.csv", "02-door": takes / "02-raw/windows.csv", "05-numbers": takes / "05-kerb/windows.csv", "03-stair": takes / "03-stair/windows.csv",
+    sources = {"01-home": takes / "01-home/windows.csv", "02-door": takes / "02-raw/windows.csv",
+               "03-stair": takes / "03-stair/windows.csv",
                "04-clinic": work / "clinic-windows.csv"}
     with output.open("w", newline="", encoding="utf-8") as stream:
         writer = csv.writer(stream)
@@ -378,22 +448,27 @@ def window_report(work, takes, output):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("work", type=Path)
-    parser.add_argument("takes", type=Path)
+    parser.add_argument("takes", type=Path, nargs="?")
     args = parser.parse_args()
     work = args.work
     output = work / "evidence"
     clips = [output / f"{stem}.mp4" for stem in CLIPS]
-    home_movie(args.takes / "01-home", clips[0])
-    door_movie(work, args.takes, clips[1])
-    home_movie(args.takes / "03-stair", clips[2])
-    clinic_movie(work, clips[3])
-    kerb_movie(work, args.takes, clips[4])
-    write_frames(gate_movie(work, clips[5]), clips[5])
-    for stem, second in STILLS.items():
-        frame(output / f"{stem}.mp4", second, output / f"{stem}.png")
-    lengths = [int(probe(clip)["streams"][0]["nb_frames"]) / RATE for clip in clips]
+    if args.takes is not None:
+        home_movie(args.takes / "01-home", clips[0])
+        door_movie(work, args.takes, clips[1])
+        home_movie(args.takes / "03-stair", clips[2])
+        clinic_movie(work, clips[3])
+        for stem, second in STILLS.items():
+            frame(output / f"{stem}.mp4", second, output / f"{stem}.png")
+        window_report(work, args.takes, output / "window-survey.csv")
+    recording = priority_record(work)
+    write_frames(priority_movie(*recording), clips[4])
+    write_frames(gate_movie(work), clips[5])
+    lengths = [float(probe(clip)["streams"][0]["duration"]) for clip in clips]
     (output / "captions.srt").write_text(captions(lengths), encoding="utf-8")
-    window_report(work, args.takes, output / "window-survey.csv")
+    for name in ("priority-load.txt", "priority-policy.txt"):
+        shutil.copyfile(work / name, output / name)
+    print("PASS Live wheel motion, held brakes, approach counts and the filter priority refusal.")
 
 
 if __name__ == "__main__":

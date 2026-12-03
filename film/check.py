@@ -16,20 +16,22 @@ from fractions import Fraction
 
 
 OUTPUT = Path(__file__).resolve().parents[1] / "evidence/film"
-CLIPS = ("01-home", "02-door", "03-stair", "04-clinic", "05-numbers", "06-gate")
+CLIPS = ("01-home", "02-door", "03-stair", "04-clinic", "05-priority", "06-gate")
 LIVE_CLIPS = set(CLIPS)
-# Captures with a window survey (the gate terminal is a text recording with no window).
-SURVEYED = {"01-home", "02-door", "03-stair", "04-clinic", "05-numbers"}
-CLIP_LIMITS = {"01-home": (10, 15), "02-door": (8, 10)}
+# The priority and gate recordings take their data directly from a guest, with no display.
+SURVEYED = {"01-home", "02-door", "03-stair", "04-clinic"}
+CLIP_LIMITS = {"01-home": (10, 15), "02-door": (8, 10), "05-priority": (10, 12)}
 CAPTIONS = (
     "The QNX controller drives the chair through the door.",
     "Same shaky hand. Steadier path through the door.",
     "The guard stops the chair before the stairs.",
     "The clinician fits and approves the settings.",
-    "The guard stops at the kerb. 0 falls in 10,000 approaches.",
-    "Every check passes on a fresh start.",
+    "Under load, the guard stops the chair. At lower priority, the drive takes over.",
+    "All ten checks pass in the recorded run.",
 )
 STILLS = {"01-home": 4.36, "02-door": 8, "03-stair": 8}
+GATE_ROWS = ("S0", "T1", "T2", "T3", "T4", "T5", "T5 load", "T6", "T7", "T8")
+TIMING_NOTE = "our own program under QEMU, not a measure of QNX"
 BANNED = re.compile(
     r"\b(?:simulat(?:ed|ion|ions)|tests?|fakes?|samples?|demos?|mocks?|sandboxes?|sandbox)\b"
     r"|qemu|godot|physio\s*net|chromium|playwright|ubuntu|\bwsl\b"
@@ -78,7 +80,8 @@ def check_media(output):
     clips = {stem: output / f"{stem}.mp4" for stem in CLIPS}
     stills = {stem: output / f"{stem}.png" for stem in STILLS}
     required = (*clips.values(), *stills.values(), output / "captions.srt",
-                output / "window-survey.csv")
+                output / "window-survey.csv", output / "priority-load.txt",
+                output / "priority-policy.txt")
     missing = [file.name for file in required if not file.is_file()]
     if missing:
         raise ValueError("Missing " + ", ".join(missing))
@@ -106,6 +109,9 @@ def check_media(output):
     total = sum(durations)
     if total >= 180:
         raise ValueError("Film must be shorter than 180 seconds")
+    priority_index = CLIPS.index("05-priority")
+    if sum(durations[:priority_index]) != 57 or sum(durations[:priority_index + 1]) != 68:
+        raise ValueError("The priority scene must run from 0:57 to 1:08")
     live = sum(length for stem, length in zip(CLIPS, durations, strict=True) if stem in LIVE_CLIPS)
     if live * 2 <= total:
         raise ValueError("Live footage must take more than half the film")
@@ -114,6 +120,14 @@ def check_media(output):
     print(f"PASS {len(CAPTIONS)} exact captions and {float(total):.2f} s of silent video, "
           f"{float(live):.2f} s live")
     return clips, stills, rates, durations
+
+
+def gate_report(text):
+    rows = re.findall(r"^\| ([ST][^|]+?) \| ([^|]+?) \| PASS \|", text, re.M)
+    summary = re.search(r"^Red: 0 of 10\. Total time \d+ s\.$", text, re.M)
+    if tuple(row for row, _ in rows) != GATE_ROWS or summary is None:
+        raise ValueError("The gate recording must end with ten passing rows")
+    return rows, summary[0]
 
 
 def check_windows(path):
@@ -140,7 +154,7 @@ def check_windows(path):
         elif any(row[key] for key in ("left", "top", "right", "bottom")):
             raise ValueError(f"{scene}: window bounds without a handle")
         groups.setdefault(scene, set()).add(seconds)
-    if set(groups) != SURVEYED or windows != {"01-home", "02-door", "03-stair", "05-numbers"}:
+    if set(groups) != SURVEYED or windows != {"01-home", "02-door", "03-stair"}:
         raise ValueError("Window survey must show offscreen home windows and a headless clinic")
     for scene, times in groups.items():
         ordered = sorted(times)
@@ -160,6 +174,8 @@ def check_words(output, images):
                       env={**os.environ, "OMP_THREAD_LIMIT": "1"})
         words = " ".join(words.split())
         lines.append(f"{label} | {words}")
+        if label.startswith("06-gate.mp4"):
+            words = re.sub(re.escape(TIMING_NOTE), "", words, flags=re.I)
         hits.extend(f"{label}: {match[0]}" for match in BANNED.finditer(words))
     result = f"{'FAIL' if hits else 'PASS'} {len(hits)} hits across {len(lines)} images"
     (output / "word-check.txt").write_text(
@@ -172,6 +188,10 @@ def check_words(output, images):
 
 def check(output):
     clips, stills, rates, durations = check_media(output)
+    _, summary = gate_report((output / "gate-run.md").read_text(encoding="utf-8"))
+    if (output / "live-checks.txt").read_text(encoding="utf-8").splitlines()[4:5] != [summary]:
+        raise ValueError("The live checks must show the recorded ten row gate result on line 5")
+    print("PASS Ten recorded gate rows and the live checks agree")
     check_windows(output / "window-survey.csv")
     with tempfile.TemporaryDirectory(prefix="chair-film-check-") as temp:
         work = Path(temp)
