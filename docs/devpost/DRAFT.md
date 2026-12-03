@@ -21,7 +21,7 @@ Hand tremor can make a power wheelchair joystick hard to hold steady. Steady Cha
 
 The clinic page shows how much the steering shakes at each frequency. The clinician picks a Room or Travel profile, reviews the suggested settings and approves them. The controller loads the approved settings and rejects invalid files. [Clinic page](../../src/clinic/clinic.py) [Settings checks](../../src/filter/t4-settings-after.txt)
 
-The demo shows the chair crossing a doorway and stopping at the stairs while forward input is held. [Demo checks](../../evidence/film/live-checks.txt)
+The film shows the chair crossing a doorway, stopping at the stairs and at the kerb while forward input is held, and a real gate run ending on "Red: 0 of 8". [Demo checks](../../evidence/film/live-checks.txt)
 
 ## How it was built
 
