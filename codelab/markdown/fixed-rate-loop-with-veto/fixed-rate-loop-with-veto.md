@@ -5,7 +5,7 @@ categories: Real Time
 tags: intermediate
 platforms: QEMU, Windows (WSL)
 published: 2026-12-02
-status: draft
+status: Published
 authors: Adrian Ferguson
 feedback_link: https://github.com/qnx/codelabs/issues
 
