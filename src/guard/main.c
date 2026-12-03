@@ -44,10 +44,14 @@ static int run(int state_fd, int guard_fd)
     }
 }
 
-int main(void)
+int main(int argc, char **argv)
 {
+    /* T5 load uses the same guard at two priorities. Normal launches always set 40. */
+    int inherit = argc == 2 && strcmp(argv[1], "--t5-load-inherit-priority") == 0;
+    if (argc != 1 && !inherit)
+        return 2;
     struct sched_param priority = {.sched_priority = CHAIR_GUARD_PRIORITY};
-    if (sched_setscheduler(0, SCHED_RR, &priority) < 0) {
+    if (!inherit && sched_setscheduler(0, SCHED_RR, &priority) < 0) {
         perror("set guard priority");
         return 1;
     }

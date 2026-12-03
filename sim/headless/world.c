@@ -205,6 +205,20 @@ int chair_world_load(chair_world_t **out, const char *course, uint32_t seed, uin
 
 void chair_world_free(chair_world_t *world) { free(world); }
 
+int chair_world_start_approach(chair_world_t *world, double heading_rad, double range_m)
+{
+    if (!world || world->sensors.seq || !world->drop_height ||
+        !isfinite(heading_rad) || fabs(heading_rad) > 0.8 ||
+        !isfinite(range_m) || range_m <= 0 || range_m >= clear_range)
+        return EINVAL;
+    double forward = cos(heading_rad);
+    world->pose.heading_rad = heading_rad;
+    world->pose.x_m = world->edge_x - (range_m + half_base) * forward -
+                      half_track * fabs(sin(heading_rad));
+    read_course(world, &world->sensors);
+    return 0;
+}
+
 static void step_stub(chair_world_t *world, chair_sensors_t *sensors, chair_drive_t drive)
 {
     sensors->drop_left_m = sensors->drop_right_m = clear_range;

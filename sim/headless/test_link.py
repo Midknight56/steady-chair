@@ -26,6 +26,38 @@ def discard(sock, packet):
     raise AssertionError("unexpected reply")
 
 
+def check_fall(binary, course):
+    with subprocess.Popen(
+        [binary, "127.0.0.1", course, "42", "--approach", "-0.8", "0.8"],
+        stdout=subprocess.PIPE, text=True,
+    ) as server:
+        try:
+            assert server.stdout.readline().strip() == "world ready"
+            with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
+                sock.connect(("127.0.0.1", PORT))
+                sock.settimeout(0.2)
+                for tick in range(1, 101):
+                    sock.send(step(tick, 2, 0))
+                    _, _, _, left_drop, right_drop, _, _, left, right = struct.unpack(
+                        "<IIQffffff", reply(sock)
+                    )
+                    if tick == 1:
+                        assert 0.78 < min(left_drop, right_drop) < 0.8
+                        assert left == right == 2
+                    if min(left_drop, right_drop) == 0:
+                        assert left == right == 0
+                        break
+                else:
+                    raise AssertionError(f"{course}: no fall")
+                sock.send(step(tick + 1, 2, 0))
+                reply(sock)
+        finally:
+            if server.poll() is None:
+                server.terminate()
+            output, _ = server.communicate(timeout=2)
+        assert output.splitlines() == ["world fall"], f"{course}: {output!r}"
+
+
 def main():
     with subprocess.Popen(
         [sys.argv[1], "127.0.0.1", "doorway", "42"],
@@ -56,7 +88,9 @@ def main():
         finally:
             if server.poll() is None:
                 server.terminate()
-    print("Link PASS: length, tick, time, wheel reply and duplicate handling")
+    for course in ("stair", "kerb"):
+        check_fall(sys.argv[1], course)
+    print("Link PASS: length, tick, time, wheel reply, duplicates and one fall per crossing")
 
 
 if __name__ == "__main__":

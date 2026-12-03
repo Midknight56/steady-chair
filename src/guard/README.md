@@ -23,3 +23,21 @@ CHAIR_GUEST_NAME=your-worker-1 bash src/guard/t5-guest.sh
 ```
 
 Once the drive provides `/dev/chair/guard`, add `--live` to exercise the guard process with the real drive and filter. This check reads the active priorities, sends joystick samples through the filter and watches drive state and wheel feedback at the stair. The recorded live run used drive revision `6d22c93`.
+
+T5 load repeats the same 100 seeded approaches at guard priorities 40 and 10 on
+one guest. Half are at a stair and half at a kerb. Each starts near the edge at a
+drawn heading and sends a drawn forward speed through the normal filter. The
+world and controller start fresh for each approach. The world reports a fall
+when a wheel loses support. A stop counts after the chair moves and the guard
+holds it short of the edge. A missing outcome fails the check.
+
+```bash
+source ~/qnx800/qnxsdp-env.sh
+CHAIR_GUEST_NAME=your-worker-1 bash src/guard/t5-load-guest.sh
+CHAIR_GUEST_NAME=your-worker-1 bash src/guard/t5-load-guest.sh 100 2
+```
+
+The first command runs one busy loop per guest processor at the filter's
+priority. The second runs two per processor. The loops leave gaps so the guard
+at priority 10 and guest services can run. The `--t5-load-inherit-priority`
+option is used only to start the guard at 10 for this check.

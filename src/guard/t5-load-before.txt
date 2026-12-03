@@ -1,0 +1,4 @@
+Start commit: 0af8072079f2647d9100392be23e7c65bda3387f
+$ make -s build/qnx/chair-guard-load
+make: *** No rule to make target 'build/qnx/chair-guard-load'.  Stop.
+Exit: 2
