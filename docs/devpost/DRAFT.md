@@ -33,6 +33,8 @@ A QNX resource manager lets other programs talk to the drive through device file
 
 The QNX scheduler gives the guard priority over the filter. The guard reads the sensors and has its own path to request a slower speed or a stop. [Guard source](../../src/guard/main.c) [Filter source](../../src/filter/main.c)
 
+The QNX image starts the stack by itself at boot through a startup hook built with mkqnximage, with the drive braked until the guard runs. [Start hook](../../src/image/post_start.chair) [Boot check](../../tests/target/t8-after.txt)
+
 ## Challenges
 
 The controller ran on QNX in QEMU, a virtual machine. The chair, drop and tilt sensors, and home were simulated. Steady Chair is a research prototype, not a medical device. It has never driven a physical chair or carried a person. [Test limits](../../README.md#honest-limits)
