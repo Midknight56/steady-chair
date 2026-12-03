@@ -18,7 +18,7 @@ People with hand tremor who drive a power wheelchair fight a joystick that shake
 
 ## Run it
 
-Ubuntu 24.04 in WSL, the QNX SDP 8.0 kit for x86_64, and the QNX 8.0 quick start image for QEMU. Full steps: [BUILD.md](BUILD.md). One command start after setup: `bash scripts/demo.sh` (doorway drives with and without the filter, the stair stop, then the clinic page).
+Ubuntu 24.04 in WSL, the QNX SDP 8.0 kit for x86_64, and the QNX 8.0 quick start image for QEMU. Full steps: [BUILD.md](BUILD.md). One command start after setup: `bash scripts/demo.sh` (doorway drives with and without the filter, the stair stop, then the clinic page). A saved run from a fresh clone: [evidence/demo-run.txt](evidence/demo-run.txt).
 
 ```bash
 source ~/qnx800/qnxsdp-env.sh

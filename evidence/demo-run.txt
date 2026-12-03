@@ -1,0 +1,13 @@
+$ git clone <repo> && cd steady-chair   # commit 2314ba4, 03 Dec 2026 01:29 AM
+$ bash scripts/demo.sh --clinic-seconds 20
+Building...
+1. Doorway: the same recorded hand tremor, no filter, then fixed low pass.
+   none     crossed to x 4.54 m, wall contacts 0, turn shake 2.7 degrees per second
+   lowpass  crossed to x 4.54 m, wall contacts 0, turn shake 0.8 degrees per second
+2. Stairs: forward held the whole time, adaptive filter on.
+   guard stop recorded: yes; chair front 0.53 m from the edge; falls 0
+3. Clinic: fit the tremor recording, review and approve a profile.
+   Open the clinic: http://127.0.0.1:34089/  (Ctrl+C to stop)
+   The clinic page answered HTTP 200 with 16,157 bytes.
+   Stopped the clinic after 20 s.
+(exit status 0)
