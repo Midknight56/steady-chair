@@ -6,6 +6,7 @@
 #include <stdio.h>
 #include <stdbool.h>
 #include <stdlib.h>
+#include <string.h>
 
 #ifdef CHAIR_T5_BEFORE
 /* Run the entire fixture before there is a guard implementation to link. */
@@ -20,6 +21,9 @@ chair_veto_t chair_guard_evaluate(chair_guard_t *guard, const chair_state_t *sta
 #endif
 
 enum { TRIALS = 10000, TURN_STEPS = 40, HELD_STEPS = 20, MAX_STEPS = 2200 };
+enum { MAX_DELAY_MS = 100, AGE_STEP_MS = 10, FIXED_DELAY_MS = 40 };
+#define NS_PER_MS UINT64_C(1000000)
+#define AGE_WARMUP_STEPS (MAX_DELAY_MS * NS_PER_MS / CHAIR_STEP_NS + 2)
 /* Progress measure: the chair's own drop sensors read the edge within this range. */
 #define NEAR_EDGE_M 1.0
 
@@ -33,13 +37,30 @@ static uint32_t draw(uint32_t *seed)
 
 typedef struct {
     unsigned falls[2], held[2], slowed[2], moved[2], near[2];
+    unsigned false_stops;
     double near_s[2], closest_m[2];
 } approach_results_t;
 
+typedef struct {
+    unsigned delay_ms, limit_ms;
+} age_case_t;
+
+static chair_veto_t delayed_veto(chair_guard_t *guard, chair_state_t state,
+                                 chair_sensors_t sample, uint64_t now_ns, uint64_t limit_ns)
+{
+    /* The test knows when the sample was taken. The live guard only knows when it arrived. */
+    if (!sample.seq || state.sensors.time_ns - sample.time_ns >= limit_ns)
+        return (chair_veto_t){CHAIR_VETO_STOP, CHAIR_REASON_STALE_SENSORS};
+    state.sensors = sample;
+    return chair_guard_evaluate(guard, &state, now_ns);
+}
+
 /* cap_mps > 0 is the competing baseline: no guard, the chair's speed capped instead. */
-static approach_results_t approaches(bool enabled, float cap_mps)
+static approach_results_t approaches(bool enabled, float cap_mps, const age_case_t *age)
 {
     approach_results_t totals = {0};
+    const unsigned warmup = age ? AGE_WARMUP_STEPS : 0;
+    const unsigned delay = age ? age->delay_ms * NS_PER_MS / CHAIR_STEP_NS : 0;
     uint32_t seed = UINT32_C(0x57386f21);
     for (unsigned trial = 0; trial < TRIALS; ++trial) {
         unsigned course = trial % 2;
@@ -52,40 +73,55 @@ static approach_results_t approaches(bool enabled, float cap_mps)
 
         chair_state_t state = {0};
         chair_guard_t guard = {0};
+        chair_guard_t fresh_guard = {0};
+        chair_sensors_t history[AGE_WARMUP_STEPS] = {0};
         unsigned held = 0;
-        bool slowed = false;
+        bool slowed = false, false_stop = false;
         /* Every arm, guard or cap, gets the same 11 s and the same seeded paths. */
         double closest = 10, near_s = 0;
-        for (uint32_t tick = 1; tick <= MAX_STEPS; ++tick) {
+        for (uint32_t tick = 1; tick <= warmup + MAX_STEPS; ++tick) {
+            unsigned trial_tick = tick > warmup ? tick - warmup : 0;
             chair_step_t step = {.tick = tick, .time_ns = tick * CHAIR_STEP_NS,
                                  .applied = {.seq = tick, .valid_ms = 100}};
-            if (tick > 1 && tick <= TURN_STEPS + 1)
+            if (trial_tick > 1 && trial_tick <= TURN_STEPS + 1)
                 step.applied.turn_radps = angle / (TURN_STEPS * CHAIR_STEP_NS / 1e9);
-            if (tick > TURN_STEPS + 1)
+            if (trial_tick > TURN_STEPS + 1)
                 step.applied.speed_mps = cap_mps > 0 && speed > cap_mps ? cap_mps : speed;
 
             chair_veto_t veto = {0};
-            if (enabled)
-                veto = chair_guard_evaluate(&guard, &state, UINT64_C(9000000000) + step.time_ns);
+            uint64_t now_ns = UINT64_C(9000000000) + step.time_ns;
+            if (age) {
+                unsigned slot = tick > delay ? (tick - 1 - delay) % AGE_WARMUP_STEPS : 0;
+                veto = delayed_veto(&guard, state, history[slot], now_ns, age->limit_ms * NS_PER_MS);
+                chair_veto_t fresh = chair_guard_evaluate(&fresh_guard, &state, now_ns);
+                if (veto.level == CHAIR_VETO_STOP && (step.applied.speed_mps || step.applied.turn_radps))
+                    false_stop |= fresh.level != CHAIR_VETO_STOP || fresh.reason != CHAIR_REASON_DROP_AHEAD;
+            } else if (enabled) {
+                veto = chair_guard_evaluate(&guard, &state, now_ns);
+            }
             /* The drive applies the veto to both axes after receiving a request. */
             if (veto.level == CHAIR_VETO_STOP) {
                 step.applied = (chair_drive_t){.seq = tick};
             } else if (veto.level == CHAIR_VETO_SLOW) {
                 step.applied.speed_mps *= 0.5f;
                 step.applied.turn_radps *= 0.5f;
-                slowed |= tick > TURN_STEPS + 1 && veto.reason == CHAIR_REASON_DROP_AHEAD;
+                slowed |= trial_tick > TURN_STEPS + 1 && veto.reason == CHAIR_REASON_DROP_AHEAD;
             }
             if (chair_world_step(world, &step))
                 exit(2);
             state.sensors = chair_world_sensors(world);
             state.applied = step.applied;
+            if (age)
+                history[tick % AGE_WARMUP_STEPS] = state.sensors;
+            if (!trial_tick)
+                continue;
             const double range = fmin(state.sensors.drop_left_m, state.sensors.drop_right_m);
             if (!chair_world_falls(world))
                 closest = fmin(closest, range);
             if (near_s == 0 && range <= NEAR_EDGE_M)
-                near_s = tick * (CHAIR_STEP_NS / 1e9);
+                near_s = trial_tick * (CHAIR_STEP_NS / 1e9);
 
-            if (tick > TURN_STEPS + 1 && veto.level == CHAIR_VETO_STOP &&
+            if (trial_tick > TURN_STEPS + 1 && veto.level == CHAIR_VETO_STOP &&
                 veto.reason == CHAIR_REASON_DROP_AHEAD)
                 ++held;
             else
@@ -100,6 +136,7 @@ static approach_results_t approaches(bool enabled, float cap_mps)
         totals.near[course] += near_s > 0;
         totals.near_s[course] += near_s;
         totals.closest_m[course] += closest;
+        totals.false_stops += false_stop;
         chair_world_free(world);
     }
     return totals;
@@ -226,13 +263,13 @@ static void missed_polls(void)
     EXPECT(&state, now, NONE, NONE, "fresh tick after poll gap");
 }
 
-int main(void)
+static int run_t5(void)
 {
-    approach_results_t off = approaches(false, 0);
+    approach_results_t off = approaches(false, 0, NULL);
     printf("T5 guard off: %u stair falls, %u kerb falls in %u approaches\n",
            off.falls[0], off.falls[1], TRIALS);
     fflush(stdout);
-    approach_results_t on = approaches(true, 0);
+    approach_results_t on = approaches(true, 0, NULL);
     printf("T5 guard on: %u stair falls, %u kerb falls, %u stops held in %u approaches\n",
            on.falls[0], on.falls[1], on.held[0] + on.held[1], TRIALS);
     fflush(stdout);
@@ -245,7 +282,7 @@ int main(void)
     approach_results_t arms[4];
     arms[0] = on;
     for (unsigned i = 0; i < 3; ++i)
-        arms[i + 1] = approaches(false, caps[i]);
+        arms[i + 1] = approaches(false, caps[i], NULL);
     for (unsigned i = 0; i < 4; ++i) {
         const approach_results_t *a = &arms[i];
         const unsigned near = a->near[0] + a->near[1];
@@ -272,3 +309,53 @@ int main(void)
     missed_polls();
     return result();
 }
+
+#if !defined(__QNXNTO__) && !defined(CHAIR_T5_BEFORE)
+static void print_age_row(unsigned value, age_case_t age)
+{
+    approach_results_t totals = approaches(true, 0, &age);
+    unsigned near = totals.near[0] + totals.near[1];
+    printf("%u\t%u\t%u\t%u\t", value, totals.falls[0] + totals.falls[1],
+           totals.false_stops, near);
+    if (near)
+        printf("%.2f\n", (totals.near_s[0] + totals.near_s[1]) / near);
+    else
+        puts("n/a");
+    fflush(stdout);
+}
+
+static int run_age_sweep(void)
+{
+    const unsigned shipped_limit_ms = CHAIR_GUARD_SENSOR_AGE_NS / NS_PER_MS;
+    puts("Command: build/host/chair-guard-t5 --sensor-age");
+    printf("Each row uses the same %u stair and kerb approaches and %u s limit as T5.\n",
+           TRIALS, (unsigned)(MAX_STEPS * CHAIR_STEP_NS / UINT64_C(1000000000)));
+    puts("False stop: a stop blocks a motion request when fresh data shows no edge within the guard's stop distance.");
+    puts("Each approach counts at most once. Mean time uses only approaches that reached 1.0 m.");
+    printf("\nDelay sweep with the shipped %u ms limit\n", shipped_limit_ms);
+    puts("Delay (ms)\tFalls\tFalse stops\tReached 1.0 m\tMean time (s)");
+    for (unsigned delay = 0; delay <= MAX_DELAY_MS; delay += AGE_STEP_MS)
+        print_age_row(delay, (age_case_t){delay, shipped_limit_ms});
+
+    printf("\nLimit sweep with a fixed %u ms delay\n", FIXED_DELAY_MS);
+    puts("Limit (ms)\tFalls\tFalse stops\tReached 1.0 m\tMean time (s)");
+    for (unsigned limit = 20; limit <= MAX_DELAY_MS; limit += AGE_STEP_MS)
+        print_age_row(limit, (age_case_t){FIXED_DELAY_MS, limit});
+    return 0;
+}
+
+int main(int argc, char **argv)
+{
+    if (argc == 1)
+        return run_t5();
+    if (argc == 2 && strcmp(argv[1], "--sensor-age") == 0)
+        return run_age_sweep();
+    fputs("Usage: chair-guard-t5 [--sensor-age]\n", stderr);
+    return 2;
+}
+#else
+int main(void)
+{
+    return run_t5();
+}
+#endif
