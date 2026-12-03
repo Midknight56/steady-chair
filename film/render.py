@@ -20,7 +20,7 @@ from check import CLIPS, STILLS, captions, frame, media, probe
 WIDTH, HEIGHT, RATE = 1280, 720, 25
 DOOR_CARD_SECONDS = 9
 NUMBERS_SECONDS = 11
-GATE_SECONDS = 10
+GATE_SECONDS = 12
 INK = "#F2F6F4"
 SOFT = "#AEC4CC"
 BG = "#101F29"
@@ -182,6 +182,82 @@ def path_frames(work):
         yield image
 
 
+def guard_numbers(work):
+    guard = (work / "source/src/guard/t5-after.txt").read_text(encoding="utf-8")
+    if "0 stair falls, 0 kerb falls, 10000 stops held in 10000 approaches" not in guard:
+        raise ValueError("The guard evidence does not match the film")
+    cap = re.search(r"^T5 cap 0\.4 m/s, no guard: (\d+) falls", guard, re.M)
+    if cap is None or cap.group(1) != "10000":
+        raise ValueError("The speed cap evidence does not match the film")
+
+
+def kerb_movie(work, takes, output):
+    """The live kerb take with the guard result from 10,000 approaches under it."""
+    guard_numbers(work)
+    image = Image.new("RGB", (WIDTH, HEIGHT), BG)
+    draw = ImageDraw.Draw(image)
+    draw.rounded_rectangle((43, 556, 631, 700), radius=15, fill=PANEL)
+    draw.rounded_rectangle((649, 556, 1237, 700), radius=15, fill=PANEL)
+    word(draw, 67, 568, "0 falls", 56, TEAL, True)
+    word(draw, 67, 640, "with the guard, 10,000 stair and kerb approaches", 20, SOFT)
+    word(draw, 673, 568, "10,000 falls", 56, AMBER, True)
+    word(draw, 673, 640, "with a 0.4 m/s speed cap alone, same paths and time", 20, SOFT)
+    overlay = work / "kerb-overlay.png"
+    image.save(overlay)
+    media("ffmpeg", "-v", "error", "-y", "-filter_threads", "1",
+          "-i", overlay, "-i", takes / "05-kerb/chair.avi", "-filter_complex",
+          "[1:v]crop=960:504:0:36,scale=1032:542,setsar=1[a];[0:v][a]overlay=124:6,fps=25[v]",
+          "-map", "[v]", "-t", NUMBERS_SECONDS, *ENCODE, output)
+
+
+GATE_PLAY_SECONDS = 9
+ANSI = re.compile(r"\x1b\[[0-9;?]*[A-Za-z]")
+
+
+def terminal_text(raw):
+    text = ANSI.sub("", raw.decode("utf-8", errors="replace"))
+    lines = []
+    for row in text.replace("\r\n", "\n").split("\n"):
+        lines.append(row.rsplit("\r", 1)[-1])
+    return lines
+
+
+def gate_movie(work, output):
+    """Replay the terminal of a real gate run recorded during the film build."""
+    log = (work / "gate.log").read_bytes()
+    if log.startswith(b"Script started"):
+        log = log[log.index(b"\n") + 1:]
+    events = []
+    clock = 0.0
+    end = 0
+    for row in (work / "gate.timing").read_text(encoding="ascii").split("\n"):
+        if row.strip():
+            delay, length = row.split()
+            clock += float(delay)
+            end += int(length)
+            events.append((clock, end))
+    final = "\n".join(terminal_text(log[:events[-1][1]]))
+    if not re.search(r"^Red: 0 of 8\. Total time \d+ s\.$", final, re.M):
+        raise ValueError("The recorded gate run did not end with Red: 0 of 8")
+    total = events[-1][0]
+    mono = ImageFont.truetype(str(FONT_DIR / "DejaVuSansMono.ttf"), 13)
+    measured, image = None, None
+    for i in range(GATE_SECONDS * RATE):
+        moment = min(total, i / RATE * total / GATE_PLAY_SECONDS)
+        upto = max([size for when, size in events if when <= moment], default=0)
+        if upto != measured:
+            image, draw = canvas("Every check passes",
+                                 f"A real gate run on fresh QNX machines: {total:.0f} s shown in {GATE_PLAY_SECONDS} s")
+            draw.rounded_rectangle((32, 186, 1248, 704), radius=14, fill="#0B151C", outline=GRID, width=2)
+            shown = ["$ bash scripts/gate.sh", *[line for line in terminal_text(log[:upto])
+                                                  if line.strip() and not line.startswith(("QNX_", "MAKEFLAGS"))]]
+            for row, line in enumerate(shown[-28:]):
+                draw.text((48, 198 + row * 17.6), line[:150], font=mono,
+                          fill=TEAL if line.startswith("Red:") else INK)
+            measured = upto
+        yield image
+
+
 def numbers(work):
     source = work / "source/src"
     doorway = (source / "filter/t4-doorway-after.txt").read_text(encoding="utf-8")
@@ -286,7 +362,7 @@ def home_movie(take, output):
 
 
 def window_report(work, takes, output):
-    sources = {"01-home": takes / "01-home/windows.csv", "02-door": takes / "02-raw/windows.csv", "03-stair": takes / "03-stair/windows.csv",
+    sources = {"01-home": takes / "01-home/windows.csv", "02-door": takes / "02-raw/windows.csv", "05-numbers": takes / "05-kerb/windows.csv", "03-stair": takes / "03-stair/windows.csv",
                "04-clinic": work / "clinic-windows.csv"}
     with output.open("w", newline="", encoding="utf-8") as stream:
         writer = csv.writer(stream)
@@ -311,8 +387,8 @@ def main():
     door_movie(work, args.takes, clips[1])
     home_movie(args.takes / "03-stair", clips[2])
     clinic_movie(work, clips[3])
-    write_frames(hold(numbers(work), NUMBERS_SECONDS), clips[4])
-    write_frames(hold(gate(work), GATE_SECONDS), clips[5])
+    kerb_movie(work, args.takes, clips[4])
+    write_frames(gate_movie(work, clips[5]), clips[5])
     for stem, second in STILLS.items():
         frame(output / f"{stem}.mp4", second, output / f"{stem}.png")
     lengths = [int(probe(clip)["streams"][0]["nb_frames"]) / RATE for clip in clips]

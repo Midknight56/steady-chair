@@ -17,14 +17,16 @@ from fractions import Fraction
 
 OUTPUT = Path(__file__).resolve().parents[1] / "evidence/film"
 CLIPS = ("01-home", "02-door", "03-stair", "04-clinic", "05-numbers", "06-gate")
-LIVE_CLIPS = {"01-home", "02-door", "03-stair", "04-clinic"}
+LIVE_CLIPS = set(CLIPS)
+# Captures with a window survey (the gate terminal is a text recording with no window).
+SURVEYED = {"01-home", "02-door", "03-stair", "04-clinic", "05-numbers"}
 CLIP_LIMITS = {"01-home": (10, 15), "02-door": (8, 10)}
 CAPTIONS = (
     "The QNX controller drives the chair through the door.",
     "Same shaky hand. Steadier path through the door.",
     "The guard stops the chair before the stairs.",
     "The clinician fits and approves the settings.",
-    "Low pass profile: doorway wobble cut by about a third. No falls.",
+    "The guard stops at the kerb. 0 falls in 10,000 approaches.",
     "Every check passes on a fresh start.",
 )
 STILLS = {"01-home": 4.36, "02-door": 8, "03-stair": 8}
@@ -138,7 +140,7 @@ def check_windows(path):
         elif any(row[key] for key in ("left", "top", "right", "bottom")):
             raise ValueError(f"{scene}: window bounds without a handle")
         groups.setdefault(scene, set()).add(seconds)
-    if set(groups) != LIVE_CLIPS or windows != {"01-home", "02-door", "03-stair"}:
+    if set(groups) != SURVEYED or windows != {"01-home", "02-door", "03-stair", "05-numbers"}:
         raise ValueError("Window survey must show offscreen home windows and a headless clinic")
     for scene, times in groups.items():
         ordered = sorted(times)

@@ -28,8 +28,8 @@ every 0.2 seconds.
 | `02-door` | Live | Two live home takes side by side, from two fresh guests and the same recorded hand: no filter on the left, fixed low pass on the right. Below each, the shake in the turn command that reached the wheels, measured from that take's own live rows. |
 | `03-stair` | Live | The same home recorder and a fresh guest. The chair moves, then stops at the stairs while forward is still held. The drive state confirms the brake and the reason for the stop. |
 | `04-clinic` | Live | A hidden browser records the clinic on the host. It sees the stair stop from the guest and runs the fit on the same tremor recording. It selects Travel, opens the review and saves the approved settings. |
-| `05-numbers` | Card | Wobble in the 815 mm doorway and falls in 10,000 stair and kerb approaches. |
-| `06-gate` | Card | Eight checks pass on each of three fresh starts. |
+| `05-numbers` | Live | The home recorder and a fresh guest at the kerb: the chair moves, then the guard stops it at the edge while forward is held. Under it, the guard result from the [10,000 approach run](../src/guard/t5-after.txt): 0 falls with the guard, 10,000 falls with a 0.4 m/s speed cap alone. |
+| `06-gate` | Live | The terminal of a real `bash scripts/gate.sh` run, recorded during the film build on the same source, replayed faster (the clip says how much). It ends on the table and "Red: 0 of 8". The table is saved as `gate-run.md` beside the clips. |
 
 The home and chair are simulated. The 3D recorder takes in the world
 positions from the running controller, then writes each frame to a movie
@@ -49,6 +49,6 @@ See the [source licence](https://physionet.org/content/tremordb/view-license/1.0
 
 Join the six numbered clips in order and import
 [captions.srt](../evidence/film/captions.srt). The clips are silent.
-The three stills come from the doorway footage, the doorway card
+The three stills come from the doorway footage, the two doorway takes
 and the stair footage. The checker reads words from a frame every two
 seconds and from each still.

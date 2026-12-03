@@ -63,6 +63,16 @@ if [[ ! -x $CHAIR_FILM_BROWSER ]]; then
     "$browser_python" -m playwright install chromium --only-shell
 fi
 "$browser_python" -B film/capture.py clinic "$work" | tee -a "$work/evidence/live-checks.txt"
+
+# Record the terminal of a real gate run on the same source for clip 06.
+(
+    cd "$work/source"
+    CHAIR_GUEST_NAME=steady-chair-g2-film-gate script -q -e -T "$work/gate.timing" \
+        -c 'bash scripts/gate.sh' "$work/gate.log" >/dev/null
+)
+gate_table=$(ls -t "$work"/source/evidence/gate-*.md | head -1)
+cp "$gate_table" "$work/evidence/gate-run.md"
+tail -1 "$gate_table" | tee -a "$work/evidence/live-checks.txt"
 python3 -B film/render.py "$work" "$bridge/sim/home3d/build"
 rm -f -- "$work/tremor.txt" "$work/input.txt"
 python3 -B film/check.py --output "$work/evidence" | tee "$work/evidence/check-after.txt"

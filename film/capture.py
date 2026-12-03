@@ -28,6 +28,7 @@ SURVEY_FIELDS = ("seconds", "handle", "left", "top", "right", "bottom",
 PREFIX = "steady-chair-g2-film"
 DOOR_SECONDS = 12
 STAIR_SECONDS = 12
+KERB_SECONDS = 11
 CLINIC_FPS = 5
 
 
@@ -284,6 +285,13 @@ def drives(work, bridge):
         raise RuntimeError("The stopped chair is outside the expected edge clearance")
     print("PASS Chair moves and stops at the edge with forward input held.", flush=True)
     (work / "drive-state.json").write_text(json.dumps(stops[0]), encoding="ascii")
+
+    kerb, status = run_course(work, 4, "05-kerb", "kerb", "adaptive", input_path, bridge, KERB_SECONDS)
+    snapshots = [json.loads(line) for line in status.splitlines() if line.startswith("{")]
+    if (not any(item["veto_level"] == 2 and item["braked"] == 1 for item in snapshots)
+            or max(float(row["applied"]) for row in kerb) <= 0.1 or float(kerb[-1]["applied"]) != 0):
+        raise RuntimeError("No kerb stop was recorded while forward input was held")
+    print("PASS Chair moves and stops at the kerb with forward input held.", flush=True)
 
 
 def take_clinic(page, folder, seconds):
