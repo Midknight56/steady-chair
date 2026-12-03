@@ -1,0 +1,9 @@
+T5 load: 2 guest CPUs, 1 priority 20 busy loops per CPU
+T5 load: falls with the guard at priority 40: 0 of 100
+T5 load: falls with the guard at priority 10: 0 of 100
+T5 load PASS
+
+T5 load: 2 guest CPUs, 2 priority 20 busy loops per CPU
+T5 load: falls with the guard at priority 40: 0 of 100
+T5 load: falls with the guard at priority 10: 0 of 100
+T5 load PASS

@@ -12,7 +12,8 @@ gate_case() {
   local out rc last elapsed='' counts=0 t0
   if [[ $1 == --counts ]]; then counts=1; shift; else t0=$(date +%s); fi
   echo "Running $id. $what" >&2
-  out=$("$@" 2>&1); rc=$?
+  rc=0
+  out=$("$@" 2>&1) || rc=$?
   if (( counts )); then
     printf '%s\n' "$out"
     last=$(printf '%s\n' "$out" | awk '/^T5 load: falls with the guard / {
