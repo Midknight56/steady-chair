@@ -32,5 +32,5 @@ if [[ -f src/clinic/t7-target.sh ]]; then
 else
     gate_todo T7 "Clinic pages and settings bounds"
 fi
-gate_case T8 "Start script holds the brake until the guard runs" bash tests/target/t8.sh
+gate_case T8 "Brake holds from boot until the guard runs" timeout -k 30 1200 bash tests/target/t8.sh
 gate_end

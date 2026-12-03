@@ -1,6 +1,7 @@
-$ CHAIR_GUEST_NAME=steady-chair-g6-1 bash tests/target/t8.sh   (QNX 8.0 guest, commit f6b3e5d plus T8)
-steady-chair.rc: base started
-T8 no guard yet: 400 of 400 commands left the chair braked, sensors fresh
+$ timeout -k 30 1200 bash tests/target/t8.sh (commit ae556f51e5790dd3506163191f6d6189120c0389)
+Steady Chair base started by the image at boot
+T8 running before guard: world, drive and filter
+T8 before guard: brake held in 400 of 400 readings
 steady-chair.rc: guard started
 T8 guard running: the chair moved on 400 of 400 commands
-T8 PASS: start script holds the brake until the guard runs
+T8 PASS: base started by the image at boot, brake held until guard ran

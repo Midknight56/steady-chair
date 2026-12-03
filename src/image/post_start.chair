@@ -1,0 +1,5 @@
+if (umask 022; sh /data/steady-chair/steady-chair.rc base && echo 'Steady Chair base started by the image at boot') >/data/steady-chair/boot.log 2>&1; then
+    cat /data/steady-chair/boot.log
+else
+    echo 'Steady Chair base failed. See /data/steady-chair/boot.log' >&2
+fi

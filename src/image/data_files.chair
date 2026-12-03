@@ -1,0 +1,8 @@
+[type=dir dperms=0755 uid=0 gid=0] steady-chair
+[perms=0555 uid=0 gid=0] steady-chair/chair-world-stub=local/chair/chair-world-stub
+[perms=0555 uid=0 gid=0] steady-chair/chair-drive=local/chair/chair-drive
+[perms=0555 uid=0 gid=0] steady-chair/chair-filter=local/chair/chair-filter
+[perms=0555 uid=0 gid=0] steady-chair/chair-guard=local/chair/chair-guard
+[perms=0555 uid=0 gid=0] steady-chair/launch.sh=local/chair/launch.sh
+[perms=0555 uid=0 gid=0] steady-chair/steady-chair.rc=local/chair/steady-chair.rc
+[perms=0555 uid=0 gid=0] steady-chair/chair-boot-t8=local/chair/chair-boot-t8

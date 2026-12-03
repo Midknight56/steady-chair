@@ -4,8 +4,8 @@
 # Start script for the chair stack, run from the image at boot.
 # The drive starts braked and stays braked until the guard sends its first report.
 # Usage: sh steady-chair.rc [all|base|guard] [world course]
-#   all    start everything (the boot path)
-#   base   start the sensor feed, the drive and the filter only
+#   all    start everything
+#   base   start the sensor feed, the drive and the filter at boot
 #   guard  start the guard, after base
 set -eu
 cd "$(dirname "$0")"

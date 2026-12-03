@@ -1,0 +1,6 @@
+$ CHAIR_GUEST_NAME=steady-chair-g10-1 timeout -k 30 1200 bash tests/target/t8.sh (commit 1dd61531cc8d791f0f49cf3dd23ee4e50451c990)
+steady-chair.rc: base started
+T8 no guard yet: 400 of 400 commands left the chair braked, sensors fresh
+steady-chair.rc: guard started
+T8 guard running: the chair moved on 400 of 400 commands
+T8 PASS: start script holds the brake until the guard runs
