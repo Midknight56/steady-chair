@@ -18,7 +18,7 @@ chair_veto_t chair_guard_evaluate(chair_guard_t *guard, const chair_state_t *sta
 }
 #endif
 
-enum { TRIALS = 10000, TURN_STEPS = 40, HELD_STEPS = 20, MAX_STEPS = 2200 };
+enum { TRIALS = 10000, TURN_STEPS = 40, HELD_STEPS = 20, MAX_STEPS = 2200, CAPPED_MAX_STEPS = 16000 };
 
 static uint32_t draw(uint32_t *seed)
 {
@@ -30,7 +30,8 @@ static uint32_t draw(uint32_t *seed)
 
 typedef struct { unsigned falls[2], held[2], slowed[2], moved[2]; } approach_results_t;
 
-static approach_results_t approaches(bool enabled)
+/* cap_mps > 0 is the competing baseline: no guard, the chair's speed capped instead. */
+static approach_results_t approaches(bool enabled, float cap_mps)
 {
     approach_results_t totals = {0};
     uint32_t seed = UINT32_C(0x57386f21);
@@ -47,13 +48,15 @@ static approach_results_t approaches(bool enabled)
         chair_guard_t guard = {0};
         unsigned held = 0;
         bool slowed = false;
-        for (uint32_t tick = 1; tick <= MAX_STEPS; ++tick) {
+        /* A capped chair is given 80 s, long enough to reach the edge at 0.1 m/s. */
+        const uint32_t max_steps = cap_mps > 0 ? CAPPED_MAX_STEPS : MAX_STEPS;
+        for (uint32_t tick = 1; tick <= max_steps; ++tick) {
             chair_step_t step = {.tick = tick, .time_ns = tick * CHAIR_STEP_NS,
                                  .applied = {.seq = tick, .valid_ms = 100}};
             if (tick > 1 && tick <= TURN_STEPS + 1)
                 step.applied.turn_radps = angle / (TURN_STEPS * CHAIR_STEP_NS / 1e9);
             if (tick > TURN_STEPS + 1)
-                step.applied.speed_mps = speed;
+                step.applied.speed_mps = cap_mps > 0 && speed > cap_mps ? cap_mps : speed;
 
             chair_veto_t veto = {0};
             if (enabled)
@@ -211,13 +214,21 @@ static void missed_polls(void)
 
 int main(void)
 {
-    approach_results_t off = approaches(false);
+    approach_results_t off = approaches(false, 0);
     printf("T5 guard off: %u stair falls, %u kerb falls in %u approaches\n",
            off.falls[0], off.falls[1], TRIALS);
     fflush(stdout);
-    approach_results_t on = approaches(true);
+    approach_results_t on = approaches(true, 0);
     printf("T5 guard on: %u stair falls, %u kerb falls, %u stops held in %u approaches\n",
            on.falls[0], on.falls[1], on.held[0] + on.held[1], TRIALS);
+    fflush(stdout);
+    /* Competing baseline: a speed cap only (the clinic's Room limit, then slower), no guard. */
+    static const float caps[] = {0.4f, 0.2f, 0.1f};
+    for (unsigned i = 0; i < sizeof(caps) / sizeof(caps[0]); ++i) {
+        approach_results_t capped = approaches(false, caps[i]);
+        printf("T5 speed cap only, %.1f m/s, no guard: %u stair falls, %u kerb falls in %u approaches\n",
+               (double)caps[i], capped.falls[0], capped.falls[1], TRIALS);
+    }
     fflush(stdout);
     for (unsigned course = 0; course < 2; ++course) {
         CHECK(off.falls[course] > 0);

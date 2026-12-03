@@ -1,3 +1,6 @@
 T5 guard off: 5000 stair falls, 5000 kerb falls in 10000 approaches
 T5 guard on: 0 stair falls, 0 kerb falls, 10000 stops held in 10000 approaches
+T5 speed cap only, 0.4 m/s, no guard: 5000 stair falls, 5000 kerb falls in 10000 approaches
+T5 speed cap only, 0.2 m/s, no guard: 5000 stair falls, 5000 kerb falls in 10000 approaches
+T5 speed cap only, 0.1 m/s, no guard: 5000 stair falls, 5000 kerb falls in 10000 approaches
 43 checks, 0 failures

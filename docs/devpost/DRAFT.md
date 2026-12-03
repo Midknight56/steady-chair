@@ -5,13 +5,13 @@ Steady Chair smooths joystick shake from hand tremor and uses a separate guard t
 
 ## Judging criteria at a glance
 
-**Technological Implementation.** The guard held every stop in 10,000 approaches to a stair or kerb in the test world. [Check it](../../src/guard/t5-after.txt)
+**Technological Implementation.** A separate guard at higher priority can only slow or stop the chair. Without it, even the slowest speed cap we tried let every approach roll off the edge; with it, the guard held every stop in 10,000 approaches to a stair or kerb in the test world. [Check it](../../src/guard/t5-after.txt)
 
 **Design.** The clinic page fits a filter from 30 seconds of recorded steering. The clinician can review the fit and approve a Room or Travel profile. [Check it](../../src/clinic/clinic.py)
 
-**Potential Impact.** In a clinician survey, 40 percent of power wheelchair patients were reported to find steering and maneuvering difficult or impossible. The survey covered all control types. [Check it](../../README.md#judging-criteria-at-a-glance)
+**Potential Impact.** Clinicians report that many power wheelchair users find steering hard, and doorways are where tremor hurts most. In our doorway replay with real held out tremor and a simple driver rule, the clinic's slower Room profile at the door raised the pass rate to 69.6 percent, up from under three in five with the Travel profile. [Check it](../../src/filter/t4-door-profile-after.txt)
 
-**Innovation & AI Creativity.** We paired a filter that adapts to the strongest shake with a separate guard that can stop motion. In bench replays of drives set aside from tuning, the adaptive filter removed 57.08 percent of the tremor band shake from the joystick signal at the median. [Check it](../../bench/report.md)
+**Innovation & AI Creativity.** The adaptive filter is a Fourier linear combiner, not a trained network: a bank of tones across the tremor band whose weights adjust every step to cancel the shake, placed by the peak of the user's own spectrum. It needs no training data from the user and gives the same output every time. In bench replays of drives set aside from tuning, it removed 57.08 percent of the tremor band shake at the median. [Check it](../../bench/report.md)
 
 ## In short
 
