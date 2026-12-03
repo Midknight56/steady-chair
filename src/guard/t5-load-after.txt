@@ -1,4 +1,8 @@
+T5 load: priority 20 busy loop on each of 2 processors
+T5 load: each approach starts 0.80 to 0.86 m from the edge, so time to 1.0 m is 0.00 s
 T5 load: guard at priority 40: 0 falls of 100, 100 stopped by the guard, 0 stopped by the drive's guard backstop
 T5 load: guard at priority 10: 0 falls of 100, 0 stopped by the guard, 100 stopped by the drive's guard backstop
 T5 load: guard at priority 10, backstop off (control build): 100 falls of 100, 0 stopped by the guard
+T5 load: guard in filter loop at priority 20, guard backstop on: 0 falls of 100, 100 drop vetoes, 0 guard renewal brakes, 0 stale sensor vetoes, 0 expired command brakes
+T5 load: guard in filter loop at priority 20, guard backstop off: 0 falls of 100, 100 drop vetoes, 0 guard renewal brakes, 0 stale sensor vetoes, 0 expired command brakes
 T5 load PASS
