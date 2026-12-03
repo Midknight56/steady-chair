@@ -102,7 +102,10 @@ static void approved_speed(int fd, uint32_t seq, float speed)
 {
     /* Watch the whole replay. The speed must never pass the approved cap, and must reach it.
      * A single read at the last sample is fragile: a late input sample on a busy machine
-     * correctly restarts the ramp from zero, so the last value alone can be below the cap. */
+     * correctly restarts the ramp from zero, so the last value alone can be below the cap.
+     * Each replay is 1200 readings (6 s at 200 per second). With 600 readings, one gate run in three
+     * on a busy PC ended the replay before the drive reached the cap (run 1, 3 Dec), and the same
+     * check flaked once before. The cap is never allowed to be passed, at any length. */
     struct timespec start, now;
     clock_gettime(CLOCK_MONOTONIC, &start);
     float highest = 0;
@@ -113,7 +116,7 @@ static void approved_speed(int fd, uint32_t seq, float speed)
         if ((now.tv_sec - start.tv_sec) * 1000L + (now.tv_nsec - start.tv_nsec) / 1000000L > 15000L)
             break;
         chair_state_t current = state(fd);
-        if (!current.braked && current.applied.seq + 600u > seq && current.applied.seq <= seq) {
+        if (!current.braked && current.applied.seq + 1200u > seq && current.applied.seq <= seq) {
             if (current.applied.speed_mps > speed) {
                 fprintf(stderr, "seq=%u applied=%.6f cap=%.6f\n",
                         current.applied.seq, current.applied.speed_mps, speed);
@@ -171,13 +174,13 @@ int main(int argc, char **argv)
         observe(fd, 37, 1, 1);
         puts("S0 PASS single sample retains drive values and expires");
     } else if (strcmp(argv[1], "approved-start") == 0) {
-        approved_speed(fd, 1300, .4f);
+        approved_speed(fd, 2000, .4f);
     } else if (strcmp(argv[1], "approved-reload") == 0) {
-        approved_speed(fd, 2000, .8f);
-    } else if (strcmp(argv[1], "approved-invalid") == 0) {
-        approved_speed(fd, 2700, .8f);
-    } else if (strcmp(argv[1], "approved-private") == 0) {
         approved_speed(fd, 3400, .8f);
+    } else if (strcmp(argv[1], "approved-invalid") == 0) {
+        approved_speed(fd, 4800, .8f);
+    } else if (strcmp(argv[1], "approved-private") == 0) {
+        approved_speed(fd, 6200, .8f);
     } else {
         require(0, "unknown link check");
     }
