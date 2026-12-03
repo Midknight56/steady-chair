@@ -9,7 +9,7 @@ Steady Chair smooths joystick shake from hand tremor and uses a separate guard t
 
 **Design.** The clinic page fits a filter from 30 seconds of recorded steering. The clinician can review the fit and approve a Room or Travel profile. [Check it](../../src/clinic/clinic.py)
 
-**Potential Impact.** Clinicians report that many power wheelchair users find steering hard, and doorways are where tremor hurts most. In our doorway replay with real held out tremor and a simple driver rule, the clinic's slower Room profile at the door raised the pass rate to 69.6 percent, up from under three in five with the Travel profile. [Check it](../../src/filter/t4-door-profile-after.txt)
+**Potential Impact.** The user is a power wheelchair driver whose hand shakes. In a survey of adult power wheelchair users of one NHS service, the largest group had multiple sclerosis (28.3 percent), a disease where action tremor of the arms is common, and almost all drove with a hand joystick. Doorways and stair edges are where a shaking hand hurts, so Steady Chair pairs a tremor filter and a slower door profile with a guard that stops the chair at the edge. [Check it](../research/README.md)
 
 **Innovation & AI Creativity.** The adaptive filter is a Fourier linear combiner, not a trained network: a bank of tones across the tremor band whose weights adjust every step to cancel the shake, placed by the peak of the user's own spectrum. It needs no training data from the user and gives the same output every time. In bench replays of drives set aside from tuning, it removed 57.08 percent of the tremor band shake at the median. [Check it](../../bench/report.md)
 
