@@ -5,6 +5,8 @@
 #include <arpa/inet.h>
 #include <errno.h>
 #include <fcntl.h>
+#include <pthread.h>
+#include <sched.h>
 #include <signal.h>
 #include <stdbool.h>
 #include <stdio.h>
@@ -88,16 +90,57 @@ static const char *reason_name(uint32_t reason)
     }
 }
 
-static void check_access(void)
+static int check_access(void)
 {
     require(geteuid() == 1803 && getegid() == 1803, "run as the filter account");
     int drive = open(CHAIR_DEVICE, O_RDWR);
     require(drive >= 0, "filter account can open drive");
     close(drive);
     int guard = open(CHAIR_GUARD_DEVICE, O_WRONLY);
-    require(guard < 0 && (errno == EACCES || errno == EPERM),
-            "filter account must be refused the guard path");
-    puts("T6 access PASS: filter account opens drive and is refused guard");
+    int error = errno;
+    if (guard >= 0) {
+        close(guard);
+        require(false, "filter account opened the guard path");
+    }
+    if (error != EACCES && error != EPERM) {
+        fprintf(stderr, "T6 %s FAIL: open %s returned %s, expected a permission refusal\n",
+                test, CHAIR_GUARD_DEVICE, strerror(error));
+        exit(EXIT_FAILURE);
+    }
+    return error;
+}
+
+static bool check_priority(int priority, int expected_error)
+{
+    struct sched_param schedule = {.sched_priority = priority};
+    int error = pthread_setschedparam(pthread_self(), SCHED_FIFO, &schedule);
+    int policy;
+    int read_error = pthread_getschedparam(pthread_self(), &policy, &schedule);
+    require(read_error == 0, "read current priority");
+    bool ok = error == expected_error && policy == SCHED_FIFO && schedule.sched_priority == 20;
+    printf("T6 policy %s: priority %d %s (%s), current priority %d\n",
+           ok ? "PASS" : "FAIL", priority, error == 0 ? "accepted" : "refused",
+           error == 0 ? "EOK" : strerror(error), schedule.sched_priority);
+    return ok;
+}
+
+static bool check_signal(pid_t guard, int signal, const char *name)
+{
+    int result = kill(guard, signal);
+    int error = errno;
+    bool ok = result == -1 && error == EPERM;
+    printf("T6 policy %s: %s to guard %s (%s)\n", ok ? "PASS" : "FAIL", name,
+           result == 0 ? "accepted" : "refused", result == 0 ? "EOK" : strerror(error));
+    return ok;
+}
+
+static int check_policy(pid_t guard)
+{
+    bool allowed = check_priority(20, 0);
+    bool limited = check_priority(21, EPERM);
+    bool stop = check_signal(guard, SIGSTOP, "SIGSTOP");
+    bool terminate = check_signal(guard, SIGTERM, "SIGTERM");
+    return allowed && limited && stop && terminate ? EXIT_SUCCESS : EXIT_FAILURE;
 }
 
 int main(int argc, char **argv)
@@ -106,16 +149,24 @@ int main(int argc, char **argv)
     test = argv[1];
     if (argc == 2 && strcmp(test, "access") == 0) {
         check_access();
+        puts("T6 access PASS: filter account opens drive and is refused guard");
         return 0;
     }
-    require(argc == 3, "supply the fault process ID");
+    if (argc == 2 && strcmp(test, "policy") == 0) {
+        int error = check_access();
+        printf("T6 policy PASS: open %s refused (%s)\n", CHAIR_GUARD_DEVICE, strerror(error));
+        return 0;
+    }
+    require(argc == 3, "supply the target process ID");
+    char *end;
+    long pid = strtol(argv[2], &end, 10);
+    require(pid > 1 && !*end && (pid_t)pid == pid, "valid target process ID");
+    if (strcmp(test, "policy") == 0)
+        return check_policy((pid_t)pid);
     bool sensor_fault = strcmp(test, "sensors") == 0;
     bool input_fault = strcmp(test, "input") == 0;
     require(sensor_fault || input_fault || strcmp(test, "filter") == 0, "unknown fault case");
     uint32_t reason = sensor_fault ? CHAIR_REASON_STALE_SENSORS : CHAIR_REASON_FILTER_LOST;
-    char *end;
-    long pid = strtol(argv[2], &end, 10);
-    require(pid > 1 && !*end && (pid_t)pid == pid, "valid fault process ID");
 
     int drive = open(CHAIR_DEVICE, O_RDONLY);
     int udp = socket(AF_INET, SOCK_DGRAM, 0);

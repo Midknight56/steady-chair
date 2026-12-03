@@ -4,9 +4,9 @@ set -eu
 fault=$1
 world= drive= guard= filter= input=
 cleanup() {
-    if [ -n "$world" ]; then
-        kill -CONT "$world" 2>/dev/null || true
-    fi
+    for pid in $world $guard; do
+        kill -CONT "$pid" 2>/dev/null || true
+    done
     for pid in $input $filter $guard $drive $world; do
         kill "$pid" 2>/dev/null || true
         wait "$pid" 2>/dev/null || true
@@ -30,9 +30,22 @@ wait_line() {
 wait_line 'world ready' world.out "$world"
 sh launch.sh drive >drive.out 2>&1 & drive=$!
 wait_line 'drive ready' drive.out "$drive"
-on -u 1803:1803 ./chair-fault-t6 access
+# An open while the guard holds the device tests exclusivity instead of permission.
+if [ "$fault" = policy ]; then
+    sh launch.sh filter-probe
+fi
 sh launch.sh guard >guard.out 2>&1 & guard=$!
 wait_line 'guard ready' guard.out "$guard"
+if [ "$fault" = policy ]; then
+    result=0
+    sh launch.sh filter-probe "$guard" || result=$?
+    if ! kill -0 "$guard"; then
+        echo 'T6 policy FAIL: guard process is down' >&2
+        exit 1
+    fi
+    echo 'T6 policy PASS: guard process is still up'
+    exit "$result"
+fi
 sh launch.sh filter >filter.out 2>&1 & filter=$!
 wait_line 'filter ready' filter.out "$filter"
 sh launch.sh input --network 127.0.0.1 19026 >input.out 2>&1 & input=$!

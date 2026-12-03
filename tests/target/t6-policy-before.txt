@@ -1,0 +1,6 @@
+T6 policy PASS: open /dev/chair/guard refused (Permission denied)
+T6 policy PASS: priority 20 accepted (EOK), current priority 20
+T6 policy FAIL: priority 21 accepted (EOK), current priority 21
+T6 policy PASS: SIGSTOP to guard refused (Operation not permitted)
+T6 policy PASS: SIGTERM to guard refused (Operation not permitted)
+T6 policy PASS: guard process is still up

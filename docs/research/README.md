@@ -11,3 +11,53 @@ Each file here is a saved copy of a source page, with its URL on the first line.
 | Passes per 100 at 815 mm, Travel against Room | Our own host replay | [t4-door-profile-after.txt](../../src/filter/t4-door-profile-after.txt) |
 
 Not used: the same survey team's 2016 conference poster reports a share of users who named hand or upper limb tremor as affecting their control. Its host answered HTTP 403 behind a bot check to every automated fetch on 3 Dec 2026 and no archived copy exists, so the figure was not read and is not quoted. No source read gives the share of power wheelchair users who have tremor directly; the two rows above are a survey of one service and a review of tremor in its largest diagnosis.
+
+## QNX abilities
+
+[QNX 8.0 `procmgr_ability()`](https://www.qnx.com/developers/docs/8.0/com.qnx.doc.neutrino.lib_ref/topic/p/procmgr_ability.html)
+
+- `EOK`: “The abilities were successfully modified.” The listed errors are `E2BIG`, `EINVAL`, `ENXIO` and `EPERM`.
+- `PROCMGR_AOP_LOCK`: “Lock the current ability so that no further changes to it can be made.”
+- `EPERM`: “A process tried to change a locked ability and procnto was run with the -b~l option.” With the default setting, a call can report success even when it leaves a locked ability alone. T6 checks the controlled actions directly.
+- `PROCMGR_AOP_SUBRANGE`: “Restrict the feature to set its parameter to a certain subrange in the specified domain(s).” “Follow the ability entry in the function's parameter list with two uint64_t arguments that give the lower and upper bounds of the subrange.” “You must have the PROCMGR_AID_ABLE_PRIV ability enabled to do this for privileged abilities.” “You must still have the PROCMGR_AOP_ALLOW flag set for the ability in the domain in order to successfully use the feature.”
+- Example: `PROCMGR_ADN_NONROOT|PROCMGR_AOP_SUBRANGE|PROCMGR_AOP_LOCK|PROCMGR_AID_SPAWN_SETUID, (uint64_t)10000, ~(uint64_t)0,`
+- The function “lets a process start running as root, set the abilities it needs, and then change its group and user IDs”.
+
+[QNX 8.0 Abilities Reference](https://www.qnx.com/developers/docs/8.0/com.qnx.doc.security.system/topic/manual/abilities_reference.html)
+
+- `priority` controls attempts “to change its priority to one that's above the maximum allowed for unprivileged processes”. “The maximum unprivileged priority is usually 63, but is governed by the -P option to procnto.” Subrange: “Allowable priorities”.
+- `signal`: “Send signals to a process with a different real or effective user ID”. Subrange: “Allowable signals”.
+
+The `-A` entry from `use on` on the QNX 8.0 guest:
+
+```text
+-A ability-spec  Specify an ability to be allowed or disallowed, a
+                 comma-separated list of:
+                 - ability name, e.g., setuid for PROCMGR_AID_SETUID
+                 - able=string or able=numeric_ID to specify a dynamic
+                   ability. If you specify a string, the utility calls
+                   procmgr_ability_lookup() to determine the ability
+                   ID.
+                 - "allow" or "deny"
+                 - "lock" to prevent the process from changing the ability
+                 - "root", "nonroot", or "all" to specify the applicable domain
+                 - "inherit" or "noinherit"
+                 The ability-spec may be followed by a colon and a
+                 comma-separated list of subranges, of one of the following
+                 forms:
+                 - two numbers separated by a hyphen (e.g., 4-27)
+                 - one number followed by a hyphen, e.g., "4-" indicates 4 and
+                   all values greater
+                 - a single number, e.g., "4" indicates 4 only
+                 Multiple -A options can be specified.
+                 If allow/deny/lock/root/nonroot/all are specified without an
+                 ability name, they apply to all abilities not specifically
+                 mentioned in another -A option.
+```
+
+The stock guest accepted priority 21 before the change. With the locked
+`priority:1-20` range in the launcher, the same scheduler call returned `EPERM`
+and the thread stayed at priority 20. The permission probe opens the guard path
+before the guard takes its exclusive handle. The signal probe then runs against
+the live guard under the same launch rules. See [before](../../tests/target/t6-policy-before.txt)
+and [after](../../tests/target/t6-policy-after.txt).

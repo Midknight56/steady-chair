@@ -1,9 +1,12 @@
-T6 access PASS: filter account opens drive and is refused guard
+T6 policy PASS: open /dev/chair/guard refused (Permission denied)
+T6 policy PASS: priority 20 accepted (EOK), current priority 20
+T6 policy PASS: priority 21 refused (Operation not permitted), current priority 20
+T6 policy PASS: SIGSTOP to guard refused (Operation not permitted)
+T6 policy PASS: SIGTERM to guard refused (Operation not permitted)
+T6 policy PASS: guard process is still up
 T6 sensors PASS: drive and world braked, reason stale sensors
-T6 access PASS: filter account opens drive and is refused guard
 T6 filter PASS: drive and world braked within command lifetime, reason filter lost
-./run-t6.sh: line 48: 880674 kill                       sh launch.sh filter > filter.out 2>&1
-T6 access PASS: filter account opens drive and is refused guard
+./run-t6.sh: line 61: 868375 kill                       sh launch.sh filter > filter.out 2>&1
 T6 input PASS: drive and world braked within command lifetime, reason filter lost
-./run-t6.sh: line 48: 929827 kill                       sh launch.sh input --network 127.0.0.1 39026 > input.out 2>&1
-T6 PASS: three faults braked with the expected reasons
+./run-t6.sh: line 61: 901155 kill                       sh launch.sh input --network 127.0.0.1 19026 > input.out 2>&1
+T6 PASS: guard policy held and three faults braked with the expected reasons
