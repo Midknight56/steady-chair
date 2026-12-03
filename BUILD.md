@@ -44,6 +44,15 @@ The gate runs eight rows: S0 and T1 to T7. Each row that needs QNX starts its ow
 
 To skip `tools/qvm`, set `CHAIR_GUEST_BACKEND=qemu`, install `qemu-system-x86_64`, `sshpass`, OpenSSH and `ss`, and enable KVM for the current user. Set `QNX_IMAGE_DIR` to the folder containing `ifs.bin` and the raw `disk-qemu` file. The helper boots a snapshot and uses SSH on local port 2222. It uses the stock guest login. Set `CHAIR_GUEST_PASSWORD` if the image password differs. For a manual boot use `bash scripts/run-qemu.sh "$QNX_IMAGE_DIR"`. Close that machine before running an automated test.
 
+## One command start
+
+After the `tools/qvm` setup above, one command builds the programs and drives the chair on fresh QNX machines, one at a time, against the headless world on this host. It drives the same recorded hand tremor through the doorway with no filter and with fixed low pass, then holds forward toward the stairs with the adaptive filter. It prints each crossing, the turn shake and the guard stop. Then it starts the clinic page on this host and prints its address; Ctrl+C stops it. The tremor archive is fetched once into `~/.cache/steady-chair-data`. No window opens. Local UDP port 14106 must be free.
+
+```bash
+bash scripts/demo.sh             # ends with the clinic page
+bash scripts/demo.sh --no-clinic
+```
+
 ## Adding a package
 
 Put build rules in a small `.mk` file inside the paths you own. The top Makefile reads fragments under `src/*/`, `sim/*/`, `bench/` and `tests/target/`. The control packages own `src/control/filters.mk` and `src/control/limits.mk` respectively. The world exports `WORLD_SOURCES` for the host bench and tests.
