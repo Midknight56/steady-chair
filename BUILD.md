@@ -32,7 +32,7 @@ sudo apt install qemu-system-x86 qemu-utils sshpass python3-pil
 export QVM_IMG="$HOME/qsti/qemu/output"   # the folder that holds ifs.bin and disk-qemu
 ```
 
-Each test starts a fresh machine with its own disk overlay and stops it when the test ends. Set `CHAIR_GUEST_NAME` to choose the machine name. A full pool retries every 30 seconds for up to one hour.
+Each check that uses the named machine pool starts a fresh machine with its own disk overlay and stops it when the check ends. Set `CHAIR_GUEST_NAME` to choose its name. A full pool retries every 30 seconds for up to one hour.
 
 ```bash
 export CHAIR_GUEST_NAME=your-worker-1
@@ -40,9 +40,30 @@ bash tests/target/s0_skeleton.sh
 bash scripts/gate.sh
 ```
 
-The gate runs eight rows: S0 and T1 to T7. Each row that needs QNX starts its own fresh machine. T4 downloads the PhysioNet tremor archive (about 3.7 MB) and checks it against its published SHA256 list. The gate writes its table to `evidence/gate-<time>.md`. It exits 0 only when all eight rows pass, and 1 when any row is red. S0 on its own exits 0 when the sample and brake checks pass.
+The gate runs ten rows: S0, T1 to T8, and T5 load. Each row that needs QNX starts its own fresh machine. T4 downloads the PhysioNet tremor archive (about 3.7 MB) and checks it against its published SHA256 list. The gate writes its table to `evidence/gate-<time>.md`. It exits 0 only when all ten rows pass, and 1 when any row is red. S0 on its own exits 0 when the sample and brake checks pass.
 
 To skip `tools/qvm`, set `CHAIR_GUEST_BACKEND=qemu`, install `qemu-system-x86_64`, `sshpass`, OpenSSH and `ss`, and enable KVM for the current user. Set `QNX_IMAGE_DIR` to the folder containing `ifs.bin` and the raw `disk-qemu` file. The helper boots a snapshot and uses SSH on local port 2222. It uses the stock guest login. Set `CHAIR_GUEST_PASSWORD` if the image password differs. For a manual boot use `bash scripts/run-qemu.sh "$QNX_IMAGE_DIR"`. Close that machine before running an automated test.
+
+## Chair boot image
+
+T8 builds its own QNX image and boots a fresh machine. Install the guest test packages above and make sure `ss` and OpenSSH are installed. Run this command with the development kit environment loaded:
+
+```bash
+timeout -k 30 1200 bash tests/target/t8.sh
+```
+
+The image file list in `src/image/data_files.chair` puts the four chair programs, both launch scripts and the T8 reader under `/data/steady-chair`. The system runs `src/image/post_start.chair` from its generated startup script. That hook runs `steady-chair.rc base` and records success in `/data/steady-chair/boot.log` after the world, drive and filter report ready.
+
+T8 waits for that record, checks the three processes and reads the brake before sending any joystick commands. It then starts the guard and sends commands to check motion. It waits for room in the machine pool, uses its own local port above 20000, and stops its machine and removes its temporary image on exit.
+
+To keep an image for inspection, give the build step a new or empty folder outside the checkout. The builder uses the development kit's `mkqnximage` command and leaves `ifs.bin` and `disk-qemu` under `output/` in that folder. It keeps the private login key in `guest-key` beside `output/` and puts only the public key in the image. T8 uses that key for both guest checks.
+
+```bash
+source ~/qnx800/qnxsdp-env.sh
+bash scripts/build-image.sh "$(mktemp -d /tmp/steady-chair-image.XXXXXX)"
+```
+
+Steady Chair is a research prototype.
 
 ## One command start
 
