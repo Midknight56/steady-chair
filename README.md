@@ -47,6 +47,7 @@ The gate starts a fresh QNX test machine for each test, stops it after, and writ
 | The filter's account can drive but is refused on the guard path | [tests/target/t6-after.txt](tests/target/t6-after.txt) |
 | The policy refuses the guard path, priority 21 and signals to the guard | [tests/target/t6-policy-after.txt](tests/target/t6-policy-after.txt) |
 | Started by the image at boot; brake held on 400 of 400 commands until the guard runs, then 400 of 400 move | [tests/target/t8-after.txt](tests/target/t8-after.txt) |
+| Newest whole gate, at commit 70cda77: Red: 0 of 10. Total time 852 s | [evidence/gate-20261203-082800.md](evidence/gate-20261203-082800.md) |
 | Whole gate, 10 rows: 3 of 3 fresh runs passed every row; the earlier set (2 of 3) and the T4 fix are kept | [evidence/gate-3-runs.md](evidence/gate-3-runs.md) |
 | Shake cut, step delay and path error on 101 real recordings | [bench/report.md](bench/report.md) |
 | Doorway wall hits, clearance and wobble per filter | [src/filter/t4-doorway-after.txt](src/filter/t4-doorway-after.txt) |
