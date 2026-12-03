@@ -1,6 +1,7 @@
 """Door profile replay on the bench's 43 held out tremor recordings (host only).
 
-Usage: python3 -m src.filter.door_t4 [tremordb zip]
+Usage: python3 -m src.filter.door_t4 [--scale N] [tremordb zip]
+--scale multiplies the recorded tremor (default 1, which is 30 % peak steering).
 Without a zip path it downloads the PhysioNet archive, as T4 does.
 """
 
@@ -17,6 +18,7 @@ RECORDINGS = 43
 URL = "https://physionet.org/content/tremordb/get-zip/1.0.0/"
 PROFILES = ("Travel", "Room (door profile)")
 GAINS = (3, 4, 5, 6, 7, 8, 10, 12, 15)
+SCALE = "1"
 
 
 def replay(archive):
@@ -31,7 +33,7 @@ def replay(archive):
     for path, count in sorted(records.items()):
         data = checked_read(archive, path, sums[path])
         for gain in GAINS:
-            result = subprocess.run(["build/host/chair-door-t4", str(count), str(SEEDS), str(gain), "1"],
+            result = subprocess.run(["build/host/chair-door-t4", str(count), str(SEEDS), str(gain), SCALE],
                                     input=data, capture_output=True)
             if result.returncode:
                 raise ValueError(f"{path}: {result.stderr.decode().strip()}")
@@ -44,6 +46,10 @@ def replay(archive):
 
 
 def main():
+    global SCALE
+    if len(sys.argv) > 2 and sys.argv[1] == "--scale":
+        SCALE = str(float(sys.argv[2]))
+        del sys.argv[1:3]
     try:
         if len(sys.argv) > 1:
             with zipfile.ZipFile(sys.argv[1]) as archive:
@@ -67,7 +73,11 @@ def main():
     print("A simple driver sees the chair 0.3 s late, steers toward the centre of the opening")
     print("and pushes forward (0.65) until the chair is through or 30 s pass. Its steering gain")
     print("stands for how hard a person corrects; nine gains from 3 to 15 are run, the same for every row.")
-    print("The recorded tremor, scaled to 30 % peak steering, is added to the driver's steering.")
+    if SCALE == "1":
+        print("The recorded tremor, scaled to 30 % peak steering, is added to the driver's steering.")
+    else:
+        print(f"The recorded tremor, scaled to 30 % peak steering and then multiplied by {SCALE}, "
+              "is added to the driver's steering.")
     print("Travel: 0.8 m/s, 1.0 rad/s. Room (door profile): 0.4 m/s, 0.6 rad/s, the clinic's Room limits.")
     print()
     print("Passes per 100 runs, averaged over the nine driver gains:")

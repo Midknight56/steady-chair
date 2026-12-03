@@ -14,7 +14,7 @@ A power wheelchair controller on QNX 8.0 that smooths hand tremor out of the joy
 
 ## In short
 
-People with hand tremor who drive a power wheelchair fight a joystick that shakes. Steady Chair filters the shake, limits speed and turning to a profile the clinician approved, and stops the chair before a drop, on QNX 8.0. In a narrow 815 mm doorway, the filters cut side to side wobble by about a third (2.171 mm with no filter, 1.380 mm low pass, 1.509 mm adaptive).
+People with hand tremor who drive a power wheelchair fight a joystick that shakes. Steady Chair filters the shake, limits speed and turning to a profile the clinician approved, and stops the chair before a drop, on QNX 8.0. The guard is the measured gain: 0 falls in 10,000 stair and kerb approaches, against 10,000 falls for a 0.4 m/s speed cap alone. In an 815 mm doorway, the clinician's slower Room profile raises passes from 58.6 to 71.0 per 100 runs. The filters cut side to side wobble by about a third (2.171 mm with no filter, 1.380 mm low pass), but they do not raise passes, even with the tremor doubled or tripled.
 
 ## Run it
 
@@ -50,7 +50,7 @@ The gate starts a fresh QNX test machine for each test, stops it after, and writ
 - Research prototype, not a medical device. It has not driven a real chair or a real person.
 - It runs on QNX 8.0 in QEMU, with a simulated chair, simulated drop and tilt sensors, and a simulated home.
 - The tremor recordings are finger motion at rest. Their scale to joystick travel is our choice, written in the bench report.
-- The filters cut wobble. They do not cut wall hits in any useful way: at 815 mm, 4,396 hits with no filter, 4,410 low pass, 4,377 adaptive. In the door replay they do not raise passes either; the gain there comes from the slower Room profile, and it costs time (9.92 s to pass against 5.17 s).
+- The filters cut wobble. They do not raise door passes, even at 2 or 3 times the recorded tremor ([2x](src/filter/t4-door-scale2-after.txt), [3x](src/filter/t4-door-scale3-after.txt)). They do not cut wall hits in any useful way: at 815 mm, 4,396 hits with no filter, 4,410 low pass, 4,377 adaptive. In the door replay they do not raise passes either; the gain there comes from the slower Room profile, and it costs time (9.92 s to pass against 5.17 s).
 - The door replay uses a simple driver model (0.3 s reaction, steering toward the centre of the gap), not real drivers.
 - When the input process dies, the drive reports that the filter link was lost, because it watches one link. The chair still brakes.
 - The guard stops the chair when its estimate of sensor age reaches 50 ms. Late updates on a busy emulator can stop the chair on a clear path. In the [host sweep](evidence/sensor-age.md) with readings delayed by 40 ms, 50 ms was the smallest limit tested that let all 10,000 approaches reach 1 m from the edge. There were 462 false stops and zero falls. Limits from 60 to 100 ms gave the same result at that delay.

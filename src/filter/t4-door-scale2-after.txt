@@ -1,0 +1,33 @@
+$ python3 -m src.filter.door_t4 --scale 2   (host only, commit 1a0f1da plus this option)
+Source data: https://physionet.org/content/tremordb/1.0.0/
+Held out subjects 1, 5, 7, 9, 11, 13 and 15. All 43 recordings, seeds 0 to 63.
+Doorway 815 mm clear width (ADA 404.2.3), chair 800 mm wide, start within 4 cm of centre.
+A simple driver sees the chair 0.3 s late, steers toward the centre of the opening
+and pushes forward (0.65) until the chair is through or 30 s pass. Its steering gain
+stands for how hard a person corrects; nine gains from 3 to 15 are run, the same for every row.
+The recorded tremor, scaled to 30 % peak steering and then multiplied by 2.0, is added to the driver's steering.
+Travel: 0.8 m/s, 1.0 rad/s. Room (door profile): 0.4 m/s, 0.6 rad/s, the clinic's Room limits.
+
+Passes per 100 runs, averaged over the nine driver gains:
+
+| Profile | Filter | Passes per 100 | Wall hits per run | Mean time to pass (s) |
+| --- | --- | ---: | ---: | ---: |
+| Travel | None | 60.2 | 0.40 | 5.17 |
+| Travel | Fixed low pass | 55.3 | 0.45 | 5.17 |
+| Travel | Adaptive Fourier | 58.5 | 0.42 | 5.17 |
+| Room (door profile) | None | 73.7 | 0.26 | 9.92 |
+| Room (door profile) | Fixed low pass | 67.7 | 0.32 | 9.92 |
+| Room (door profile) | Adaptive Fourier | 71.0 | 0.29 | 9.92 |
+
+Passes per 100 runs by driver gain:
+
+| Profile | Filter | Gain 3 | Gain 4 | Gain 5 | Gain 6 | Gain 7 | Gain 8 | Gain 10 | Gain 12 | Gain 15 |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Travel | None | 35.0 | 50.3 | 79.2 | 94.1 | 91.0 | 88.2 | 47.1 | 33.0 | 23.7 |
+| Travel | Fixed low pass | 31.0 | 36.5 | 69.5 | 97.4 | 92.8 | 71.3 | 42.8 | 32.7 | 23.8 |
+| Travel | Adaptive Fourier | 33.3 | 41.2 | 74.6 | 97.5 | 92.8 | 84.6 | 45.4 | 32.7 | 24.2 |
+| Room (door profile) | None | 37.6 | 52.9 | 75.7 | 99.0 | 100.0 | 100.0 | 92.4 | 70.1 | 35.5 |
+| Room (door profile) | Fixed low pass | 31.8 | 39.0 | 57.5 | 99.0 | 100.0 | 100.0 | 96.6 | 53.5 | 32.0 |
+| Room (door profile) | Adaptive Fourier | 34.4 | 43.4 | 66.4 | 98.7 | 100.0 | 100.0 | 95.5 | 66.3 | 34.6 |
+
+DOOR RESULT: the door profile changed passes per 100 from 58.5 to 71.0 with the shipped adaptive filter, and from 60.2 to 73.7 with no filter.
