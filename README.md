@@ -62,7 +62,8 @@ Each setup ran the same 10,000 stair and kerb approaches for up to 11 s. Mean ti
 | The filter's account can drive but is refused on the guard path | [tests/target/t6-after.txt](tests/target/t6-after.txt) |
 | The filter can use priority 20. The policy refuses the guard path, priority 21 and signals to the guard | [tests/target/t6-policy-after.txt](tests/target/t6-policy-after.txt) |
 | T8 boots a fresh machine. The image starts the world feed, drive and filter. The brake holds on 400 of 400 commands before the guard starts, then 400 of 400 move | [Start hook](src/image/post_start.chair), [start script](src/rc/steady-chair.rc), [boot check](tests/target/t8-after.txt) |
-| Newest whole gate, at commit 70cda77: Red: 0 of 10. Total time 852 s | [evidence/gate-20261203-082800.md](evidence/gate-20261203-082800.md) |
+| Newest whole gate, at the final code commit 4d4c7f9: Red: 0 of 10. Total time 1260 s | [evidence/gate-20261203-134030.md](evidence/gate-20261203-134030.md) |
+| The gate before it, at b70dde0, ran out of time in T5 load after two arms were added; the command limit went from 1200 s to 2100 s | [evidence/gate-20261203-125141.md](evidence/gate-20261203-125141.md) |
 | Whole gate, 10 rows: 3 of 3 fresh runs passed every row; the earlier set (2 of 3) and the T4 fix are kept | [evidence/gate-3-runs.md](evidence/gate-3-runs.md) |
 | The 200 Hz bench preset uses sine and cosine tones from 4 to 8 Hz, with weights updated every 5 ms | [Bench preset](bench/report.md), [loop rate](include/chair_msgs.h) |
 | The bench replays 101 rest tremor recordings. On 43 held out recordings, the adaptive filter cut 57.08 percent of shake at the median with no step delay. Worst path error was 37.46 mm adaptive and 59.03 mm low pass | [Bench results](bench/report.md) |
