@@ -16,7 +16,7 @@ gate_case() {
   out=$("$@" 2>&1) || rc=$?
   if (( counts )); then
     printf '%s\n' "$out"
-    last=$(printf '%s\n' "$out" | awk '/^T5 load: falls with the guard / {
+    last=$(printf '%s\n' "$out" | awk '/^T5 load: guard at priority / {
         printf "%s%s", separator, $0; separator = "<br>"
     }')
   else

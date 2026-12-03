@@ -20,7 +20,9 @@ gate_case T3 "Brake by the command deadline" bash -ec '
     bash src/drive/t3.sh'
 gate_case T4 "Doorway contacts with each filter" bash src/filter/t4.sh
 gate_case T5 "Stair and kerb approaches with the guard" bash src/guard/t5-guest.sh --live
-gate_case "T5 load" "Stair and kerb falls under processor load" --counts bash src/guard/t5-load-guest.sh
+gate_case "T5 load" "Falls and stop reasons under continuous processor load" --counts \
+    env CHAIR_GUEST_NAME="${CHAIR_T5_GUEST_NAME:-steady-chair-g5-$$}" \
+    timeout -k 30 1200 bash src/guard/t5-load-guest.sh
 gate_case T6 "Frozen sensors and lost processes" bash tests/target/t6.sh
 if [[ -f src/clinic/t7-target.sh ]]; then
     gate_case T7 "Clinic pages and settings bounds" bash -ec '

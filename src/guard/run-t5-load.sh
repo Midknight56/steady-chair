@@ -2,7 +2,6 @@
 set -eu
 
 trials=$1
-loops=$2
 trial_pids= trial_launchers= busy_pids= busy_launchers=
 
 stop_processes() {
@@ -45,7 +44,7 @@ start_on() {
     group=$1 name=$2 marker=$3
     shift 3
     : >"$name.out"
-    on "$@" >"$name.out" 2>&1 &
+    on "$@" </dev/null >"$name.out" 2>&1 &
     launcher=$!
     if [ "$group" = busy ]; then
         busy_launchers="$busy_launchers $launcher"
@@ -62,6 +61,7 @@ start_on() {
     fi
 }
 child='echo "child $$"; exec "$@"'
+busy='printf "child %s\nbusy ready\n" "$$"; while :; do :; done'
 
 cpus=$(pidin info | awk '/^[[:space:]]*Processor[0-9]+:/ {n++} END {print n+0}')
 [ "$cpus" -gt 0 ]
@@ -69,29 +69,26 @@ cpus=$(pidin info | awk '/^[[:space:]]*Processor[0-9]+:/ {n++} END {print n+0}')
 
 cpu=0
 while [ "$cpu" -lt "$cpus" ]; do
-    slot=0
-    while [ "$slot" -lt "$loops" ]; do
-        name="busy-$cpu-$slot"
-        start_on busy "$name" 'busy ready' -C "$cpu" -p 20r \
-            sh -c "$child" child ./chair-guard-load busy "$slot"
-        slot=$((slot + 1))
-    done
+    start_on busy "busy-$cpu" 'busy ready' -C "$cpu" -p 20r sh -c "$busy"
+    kill -STOP "$pid"
+    ./chair-guard-load priority "$pid" 20
     cpu=$((cpu + 1))
 done
-printf 'T5 load: %s guest CPUs, %s priority 20 busy loops per CPU\n' "$cpus" "$loops"
 
 run_arm() {
     priority=$1
+    drive_binary=$2
     falls=0
+    guard_stops=0
+    drive_stops=0
     done_count=0
     while read -r course seed speed heading range; do
-        : >world.out
-        ./chair-world-stub 127.0.0.1 "$course" "$seed" --approach "$heading" "$range" >world.out 2>&1 &
-        world=$! trial_pids=$! trial_launchers=$!
-        ready 'world ready' world.out "$world"
-        # Use the same accounts and filter ability as the normal launcher.
-        start_on trial drive 'drive ready' -u 0:1803 \
-            sh -c "$child" child ./chair-drive
+        start_on trial world 'world ready' -p 30r \
+            sh -c "$child" child ./chair-world-stub 127.0.0.1 "$course" "$seed" --approach "$heading" "$range"
+        world=$pid
+        start_on trial drive 'drive ready' -u 0:1803 -p 30r \
+            sh -c "$child" child "./$drive_binary"
+        drive=$pid
         start_on trial filter 'filter ready' -u 1803:1803 -A nonroot,allow,inherit,public_channel \
             sh -c "$child" child ./chair-filter
         filter=$pid
@@ -104,10 +101,14 @@ run_arm() {
         fi
         guard=$pid
         result=0
-        ./chair-guard-load approach "$guard" "$filter" "$priority" "$speed" || result=$?
+        # PID lists contain only numeric IDs. Pass each load process as an argument.
+        on -p 30r ./chair-guard-load approach "$guard" "$filter" "$drive" \
+            "$world" "$priority" "$speed" $busy_pids || result=$?
+        kill -STOP $busy_pids
         case "$result" in
-            0) ;;
+            0) guard_stops=$((guard_stops + 1)) ;;
             1) falls=$((falls + 1)) ;;
+            3) drive_stops=$((drive_stops + 1)) ;;
             *)
                 printf 'T5 load: priority %s, approach %s (%s, seed %s) failed\n' \
                     "$priority" "$((done_count + 1))" "$course" "$seed" >&2
@@ -121,13 +122,21 @@ run_arm() {
         done_count=$((done_count + 1))
     done <approaches
     [ "$done_count" -eq "$trials" ]
-    printf 'T5 load: falls with the guard at priority %s: %s of %s\n' "$priority" "$falls" "$trials"
 }
 
-run_arm 40
+run_arm 40 drive-t5
 high_falls=$falls
-run_arm 10
-if [ "$high_falls" -eq 0 ]; then
+printf "T5 load: guard at priority 40: %s falls of %s, %s stopped by the guard, %s stopped by the drive's guard backstop\n" \
+    "$falls" "$trials" "$guard_stops" "$drive_stops"
+run_arm 10 drive-t5
+low_falls=$falls
+printf "T5 load: guard at priority 10: %s falls of %s, %s stopped by the guard, %s stopped by the drive's guard backstop\n" \
+    "$falls" "$trials" "$guard_stops" "$drive_stops"
+run_arm 10 drive-t5-control
+[ "$drive_stops" -eq 0 ]
+printf 'T5 load: guard at priority 10, backstop off (control build): %s falls of %s, %s stopped by the guard\n' \
+    "$falls" "$trials" "$guard_stops"
+if [ "$high_falls" -eq 0 ] && [ "$low_falls" -eq 0 ]; then
     echo 'T5 load PASS'
 else
     exit 1

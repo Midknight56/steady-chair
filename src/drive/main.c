@@ -89,7 +89,12 @@ static void check_expiry(void)
     int guard_expired = guard_expiry_ns && now >= guard_expiry_ns;
     if (!drive_expired && !guard_expired) return;
     if (drive_expired) expiry_ns = 0;
-    if (guard_expired) mark_guard_lost();
+    if (guard_expired) {
+        mark_guard_lost();
+#ifdef CHAIR_DRIVE_T5_FIXED_PRIORITY
+        state.veto.reason = CHAIR_T5_REASON_GUARD_LOST;
+#endif
+    }
     if (update_applied() || drive_expired) send_brake();
 }
 
@@ -153,6 +158,7 @@ static int apply_veto(const chair_veto_t *veto)
 {
     if (veto->level > CHAIR_VETO_STOP || veto->reason > CHAIR_REASON_OPERATOR_STOP)
         return EINVAL;
+#ifndef CHAIR_DRIVE_T5_NO_GUARD_TIMEOUT
     uint64_t deadline = now_ns() + CHAIR_GUARD_TIMEOUT_MS * NS_PER_MS;
     int err = arm_expiry(guard_timer, deadline);
     if (err) {
@@ -161,6 +167,7 @@ static int apply_veto(const chair_veto_t *veto)
         return err;
     }
     guard_expiry_ns = deadline;
+#endif
     state.veto = *veto;
     return update_applied() ? send_applied() : 0;
 }
@@ -227,7 +234,14 @@ int main(int argc, char **argv)
     if (world_fd < 0 || connect(world_fd, (struct sockaddr *)&addr, sizeof(addr)) < 0 ||
         fcntl(world_fd, F_SETFL, O_NONBLOCK) < 0) { perror("world link"); return 1; }
 
+#ifdef CHAIR_DRIVE_T5_FIXED_PRIORITY
+    /* Model a motor controller that keeps its launch priority even when a
+     * lower priority client sends a command. Used only in the T5 check. */
+    int chid = ChannelCreate(_NTO_CHF_DISCONNECT | _NTO_CHF_UNBLOCK | _NTO_CHF_FIXED_PRIORITY);
+    dispatch_t *dp = chid < 0 ? NULL : dispatch_create_channel(chid, 0);
+#else
     dispatch_t *dp = dispatch_create();
+#endif
     if (!dp) { perror("dispatch"); return 1; }
     resmgr_connect_funcs_t connect_funcs;
     resmgr_io_funcs_t io;

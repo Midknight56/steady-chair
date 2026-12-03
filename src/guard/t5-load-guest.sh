@@ -1,31 +1,47 @@
 #!/usr/bin/env bash
 set -euo pipefail
 cd "$(dirname "$0")/../.."
-: "${CHAIR_GUEST_NAME:?Set CHAIR_GUEST_NAME to your worker name and a numeric suffix}"
+: "${CHAIR_GUEST_NAME:?Set CHAIR_GUEST_NAME to steady-chair-g5-<N>}"
 trials=${1:-100}
-loops=${2:-1}
-if [[ ! $trials =~ ^[1-9][0-9]{0,2}$ || ! $loops =~ ^[12]$ ]] || (( trials % 2 )); then
-    echo 'Usage: t5-load-guest.sh [even approach count] [1 or 2 loops per CPU]' >&2
+if [[ ! $CHAIR_GUEST_NAME =~ ^steady-chair-g5-[0-9]+$ ]]; then
+    echo 'Guest name must match steady-chair-g5-<N>' >&2
+    exit 2
+fi
+if [[ ! $trials =~ ^[1-9][0-9]{0,2}$ ]] || (( trials % 2 || $# > 1 )); then
+    echo 'Usage: t5-load-guest.sh [even approach count]' >&2
     exit 2
 fi
 
 source scripts/lib/guest.sh
-trap guest_down EXIT
-trap 'exit 130' INT
-trap 'exit 143' TERM
-export QVM_TIMEOUT=660
-if [[ ! ${QVM_MAX:-} =~ ^[0-9]+$ ]] || (( QVM_MAX > 12 )); then
+export CHAIR_GUEST_BACKEND=qvm QVM_TIMEOUT=1200
+if [[ ! ${QVM_MAX:-} =~ ^[1-9][0-9]?$ ]] || (( QVM_MAX > 12 )); then
     export QVM_MAX=12
 fi
 
-make -s build/qnx/{chair-guard,chair-guard-load,chair-filter,chair-drive,chair-world-stub}
-while (( $(qvm list | awk '$2 == "active" {n++} END {print n+0}') >= QVM_MAX )); do
+bins=(build/qnx/{chair-guard,chair-guard-load,chair-filter,drive-t5,drive-t5-control,chair-world-stub})
+make -s "${bins[@]}"
+while true; do
+    guests=$(qvm list)
+    read -r active same_name < <(awk -v name="$CHAIR_GUEST_NAME" '
+        $2 == "active" { n++; if ($1 == name) used = 1 }
+        END { print n+0, used+0 }
+    ' <<<"$guests")
+    if (( same_name )); then
+        echo "Guest $CHAIR_GUEST_NAME is already active" >&2
+        exit 1
+    fi
+    (( active < QVM_MAX )) && break
     echo 'Waiting for a guest slot' >&2
     sleep 30
 done
+# Claim this checked name before boot so a host timeout during boot still shuts it down.
+guest_backend=qvm
+guest_owned=1
+trap guest_down EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
 guest_up
 dir=/tmp/chair-guard-t5-load
 guest_run "mkdir -p $dir"
-guest_put build/qnx/{chair-guard,chair-guard-load,chair-filter,chair-drive,chair-world-stub} \
-    src/guard/run-t5-load.sh "$dir"
-guest_root "cd $dir && on -p 30r sh run-t5-load.sh $trials $loops"
+guest_put "${bins[@]}" src/guard/run-t5-load.sh "$dir"
+guest_root "cd $dir && on -p 45r sh run-t5-load.sh $trials"

@@ -1,4 +1,5 @@
 #include "chair_msgs.h"
+#include "../drive/guard_device.h"
 
 #include <errno.h>
 #include <fcntl.h>
@@ -15,6 +16,8 @@
 
 #define NS_PER_S UINT64_C(1000000000)
 #define NS_PER_MS UINT64_C(1000000)
+
+enum approach_result { GUARD_STOP, FALL, BAD_TRIAL, DRIVE_STOP };
 
 #define REQUIRE(expression) do { \
     if (!(expression)) { \
@@ -73,24 +76,6 @@ static void print_approaches(unsigned count)
     }
 }
 
-static void busy_loop(unsigned slot)
-{
-    expect_priority(0, 20);
-    puts("busy ready");
-    fflush(stdout);
-    /* Leave gaps for services below 20. The second loop fills a different
-     * part of the same cycle so it increases load even on the same CPU. */
-    const uint64_t period = 16 * NS_PER_MS;
-    const uint64_t budget = 4 * NS_PER_MS;
-    uint64_t now = now_ns();
-    uint64_t start = now - now % period + period + slot * budget;
-    for (;;) {
-        sleep_until(start);
-        for (now = now_ns(); now < start + budget; now = now_ns()) {}
-        start = now - (now - slot * budget) % period + period;
-    }
-}
-
 static void message_deadline(void)
 {
     const uint64_t limit = 300 * NS_PER_MS;
@@ -132,10 +117,14 @@ static void wait_ready(const char *marker, const char *path, pid_t pid)
     }
 }
 
-static int approach(pid_t guard, pid_t filter, int priority, float speed)
+static int approach(pid_t guard, pid_t filter, pid_t drive, pid_t world_pid,
+                    int priority, float speed, char **busy)
 {
     expect_priority(guard, priority);
     expect_priority(filter, 20);
+    expect_priority(drive, 30);
+    expect_priority(world_pid, 30);
+    expect_priority(0, 30);
     int fd = open(CHAIR_DEVICE, O_RDONLY);
     REQUIRE(fd >= 0);
     int coid = name_open(CHAIR_FILTER_NAME, 0);
@@ -143,13 +132,15 @@ static int approach(pid_t guard, pid_t filter, int priority, float speed)
     FILE *world = fopen("world.out", "r");
     REQUIRE(world != NULL);
     char line[64];
+    REQUIRE(fgets(line, sizeof(line), world) && strncmp(line, "child ", 6) == 0);
     REQUIRE(fgets(line, sizeof(line), world) && strcmp(line, "world ready\n") == 0);
 
-    int result = 2;
+    int result = BAD_TRIAL;
     uint64_t deadline = now_ns() + 8 * NS_PER_S;
     uint32_t last_tick = 0, held = 0;
-    bool moved = false;
+    bool loaded = false;
     chair_state_t state = {0};
+    uint32_t stop_reason = CHAIR_REASON_NONE;
     for (uint32_t seq = 1; now_ns() < deadline; ++seq) {
         send_joy(coid, seq, speed);
         sleep_until(now_ns() + CHAIR_STEP_NS);
@@ -159,28 +150,43 @@ static int approach(pid_t guard, pid_t filter, int priority, float speed)
         /* The world flushes its fall record before sending the sensor reply. */
         if (fgets(line, sizeof(line), world)) {
             REQUIRE(strcmp(line, "world fall\n") == 0);
-            result = 1;
+            REQUIRE(loaded);
+            result = FALL;
             break;
         }
         REQUIRE(!ferror(world));
         clearerr(world);
 
-        moved |= state.sensors.left_mps > 0 && state.sensors.right_mps > 0;
-        if (state.reason != CHAIR_REASON_DROP_AHEAD || !state.braked) {
+        /* Start the load once the real guard has released the startup brake
+         * and the wheels are moving. The guard can allow motion at half speed. */
+        if (!loaded && !state.braked &&
+                state.sensors.left_mps > 0 && state.sensors.right_mps > 0) {
+            for (char **loop = busy; *loop; ++loop) {
+                pid_t pid = atoi(*loop);
+                REQUIRE(pid > 1 && kill(pid, SIGCONT) == 0);
+            }
+            loaded = true;
+        }
+        if (!loaded || !state.braked ||
+                (state.reason != CHAIR_REASON_DROP_AHEAD &&
+                 state.reason != CHAIR_T5_REASON_GUARD_LOST)) {
             held = 0;
-        } else if (state.sensors.seq > last_tick && moved &&
-                   state.sensors.left_mps == 0 && state.sensors.right_mps == 0 &&
-                   state.applied.speed_mps == 0 && state.applied.turn_radps == 0) {
-            if (++held == 4) {
-                result = 0;
+        } else if (state.sensors.seq > last_tick) {
+            if (state.reason != stop_reason ||
+                    state.sensors.left_mps != 0 || state.sensors.right_mps != 0 ||
+                    state.applied.speed_mps != 0 || state.applied.turn_radps != 0)
+                held = 0;
+            else if (++held == 4) {
+                result = state.reason == CHAIR_REASON_DROP_AHEAD ? GUARD_STOP : DRIVE_STOP;
                 break;
             }
+            stop_reason = state.reason;
         }
         last_tick = state.sensors.seq;
     }
-    if (result == 2)
-        fprintf(stderr, "T5 load: no fall or held edge stop (moved=%d, held=%u, tick=%u, reason=%u)\n",
-                moved, held, state.sensors.seq, state.reason);
+    if (result == BAD_TRIAL)
+        fprintf(stderr, "T5 load: no fall or held stop (loaded=%d, held=%u, tick=%u, reason=%u)\n",
+                loaded, held, state.sensors.seq, state.reason);
     fclose(world);
     name_close(coid);
     close(fd);
@@ -193,12 +199,15 @@ int main(int argc, char **argv)
         print_approaches(atoi(argv[2]));
         return 0;
     }
-    if (argc == 3 && strcmp(argv[1], "busy") == 0)
-        busy_loop(atoi(argv[2]));
+    if (argc == 4 && strcmp(argv[1], "priority") == 0) {
+        expect_priority(atoi(argv[2]), atoi(argv[3]));
+        return 0;
+    }
     if (argc == 5 && strcmp(argv[1], "ready") == 0) {
         wait_ready(argv[2], argv[3], atoi(argv[4]));
         return 0;
     }
-    REQUIRE(argc == 6 && strcmp(argv[1], "approach") == 0);
-    return approach(atoi(argv[2]), atoi(argv[3]), atoi(argv[4]), strtof(argv[5], NULL));
+    REQUIRE(argc >= 9 && strcmp(argv[1], "approach") == 0);
+    return approach(atoi(argv[2]), atoi(argv[3]), atoi(argv[4]), atoi(argv[5]),
+                    atoi(argv[6]), strtof(argv[7], NULL), argv + 8);
 }
