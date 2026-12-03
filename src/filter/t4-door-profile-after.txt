@@ -1,4 +1,4 @@
-$ python3 -m src.filter.door_t4   (host only, commit )
+$ python3 -m src.filter.door_t4   (host only, commit ed4da9a)
 Source data: https://physionet.org/content/tremordb/1.0.0/
 Held out subjects 1, 5, 7, 9, 11, 13 and 15. All 43 recordings, seeds 0 to 63.
 Doorway 815 mm clear width (ADA 404.2.3), chair 800 mm wide, start within 4 cm of centre.
