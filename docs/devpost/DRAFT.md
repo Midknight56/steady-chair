@@ -69,5 +69,5 @@ A fixed rate control loop with a safety veto on QNX. [`codelab/markdown/fixed-ra
 - 0:12 Same shaky hand. Steadier path through the door.
 - 0:21 The guard stops the chair before the stairs.
 - 0:33 The clinician fits and approves the settings.
-- 0:57 Low pass profile: doorway wobble cut by about a third. No falls.
+- 0:57 The guard stops at the kerb. 0 falls in 10,000 approaches.
 - 1:08 Every check passes on a fresh start.

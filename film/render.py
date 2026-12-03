@@ -206,7 +206,7 @@ def kerb_movie(work, takes, output):
     image.save(overlay)
     media("ffmpeg", "-v", "error", "-y", "-filter_threads", "1",
           "-i", overlay, "-i", takes / "05-kerb/chair.avi", "-filter_complex",
-          "[1:v]crop=960:504:0:36,scale=1032:542,setsar=1[a];[0:v][a]overlay=124:6,fps=25[v]",
+          "[1:v]crop=960:504:0:36,scale=1032:542,setsar=1,tpad=stop_mode=clone:stop_duration=3[a];[0:v][a]overlay=124:6,fps=25[v]",
           "-map", "[v]", "-t", NUMBERS_SECONDS, *ENCODE, output)
 
 
