@@ -1,3 +1,3 @@
-PASS Same recorded input. Both chairs cross the doorway. The home recorded the filtered run.
+PASS Same recorded input. Both chairs cross the doorway. The home recorded both live runs.
 PASS Chair moves and stops at the edge with forward input held.
 PASS Clinic fits the recording and saves the approved Travel profile.
