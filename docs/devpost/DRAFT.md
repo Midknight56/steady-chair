@@ -5,7 +5,7 @@ Steady Chair smooths joystick shake from hand tremor and uses a separate guard t
 
 ## Judging criteria at a glance
 
-**Technological Implementation.** A separate guard at higher priority can only slow or stop the chair. Without it, even the slowest speed cap we tried let every approach roll off the edge; with it, the guard held every stop in 10,000 approaches to a stair or kerb in the test world. [Check it](../../src/guard/t5-after.txt)
+**Technological Implementation.** A separate guard at higher priority can only slow or stop the chair. A plain speed cap either still let chairs fall or crawled so slowly that most never reached the edge; the guard held every stop in 10,000 approaches to a stair or kerb at full speed in the test world. [Check it](../../src/guard/t5-after.txt)
 
 **Design.** The clinic page fits a filter from 30 seconds of recorded steering. The clinician can review the fit and approve a Room or Travel profile. [Check it](../../src/clinic/clinic.py)
 

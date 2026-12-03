@@ -3,6 +3,7 @@
 #include "world.h"
 
 #include <math.h>
+#include <stdio.h>
 #include <stdbool.h>
 #include <stdlib.h>
 
@@ -18,7 +19,9 @@ chair_veto_t chair_guard_evaluate(chair_guard_t *guard, const chair_state_t *sta
 }
 #endif
 
-enum { TRIALS = 10000, TURN_STEPS = 40, HELD_STEPS = 20, MAX_STEPS = 2200, CAPPED_MAX_STEPS = 16000 };
+enum { TRIALS = 10000, TURN_STEPS = 40, HELD_STEPS = 20, MAX_STEPS = 2200 };
+/* Progress measure: the chair's own drop sensors read the edge within this range. */
+#define NEAR_EDGE_M 1.0
 
 static uint32_t draw(uint32_t *seed)
 {
@@ -28,7 +31,10 @@ static uint32_t draw(uint32_t *seed)
     return *seed;
 }
 
-typedef struct { unsigned falls[2], held[2], slowed[2], moved[2]; } approach_results_t;
+typedef struct {
+    unsigned falls[2], held[2], slowed[2], moved[2], near[2];
+    double near_s[2], closest_m[2];
+} approach_results_t;
 
 /* cap_mps > 0 is the competing baseline: no guard, the chair's speed capped instead. */
 static approach_results_t approaches(bool enabled, float cap_mps)
@@ -48,9 +54,9 @@ static approach_results_t approaches(bool enabled, float cap_mps)
         chair_guard_t guard = {0};
         unsigned held = 0;
         bool slowed = false;
-        /* A capped chair is given 80 s, long enough to reach the edge at 0.1 m/s. */
-        const uint32_t max_steps = cap_mps > 0 ? CAPPED_MAX_STEPS : MAX_STEPS;
-        for (uint32_t tick = 1; tick <= max_steps; ++tick) {
+        /* Every arm, guard or cap, gets the same 11 s and the same seeded paths. */
+        double closest = 10, near_s = 0;
+        for (uint32_t tick = 1; tick <= MAX_STEPS; ++tick) {
             chair_step_t step = {.tick = tick, .time_ns = tick * CHAIR_STEP_NS,
                                  .applied = {.seq = tick, .valid_ms = 100}};
             if (tick > 1 && tick <= TURN_STEPS + 1)
@@ -73,6 +79,11 @@ static approach_results_t approaches(bool enabled, float cap_mps)
                 exit(2);
             state.sensors = chair_world_sensors(world);
             state.applied = step.applied;
+            const double range = fmin(state.sensors.drop_left_m, state.sensors.drop_right_m);
+            if (!chair_world_falls(world))
+                closest = fmin(closest, range);
+            if (near_s == 0 && range <= NEAR_EDGE_M)
+                near_s = tick * (CHAIR_STEP_NS / 1e9);
 
             if (tick > TURN_STEPS + 1 && veto.level == CHAIR_VETO_STOP &&
                 veto.reason == CHAIR_REASON_DROP_AHEAD)
@@ -86,6 +97,9 @@ static approach_results_t approaches(bool enabled, float cap_mps)
         totals.held[course] += held == HELD_STEPS;
         totals.slowed[course] += slowed;
         totals.moved[course] += chair_world_pose(world).x_m > 1.1;
+        totals.near[course] += near_s > 0;
+        totals.near_s[course] += near_s;
+        totals.closest_m[course] += closest;
         chair_world_free(world);
     }
     return totals;
@@ -222,12 +236,28 @@ int main(void)
     printf("T5 guard on: %u stair falls, %u kerb falls, %u stops held in %u approaches\n",
            on.falls[0], on.falls[1], on.held[0] + on.held[1], TRIALS);
     fflush(stdout);
-    /* Competing baseline: a speed cap only (the clinic's Room limit, then slower), no guard. */
+    /* Competing baseline: a speed cap only, no guard, same paths and same 11 s as the guard arm.
+     * Reported for each arm: falls, approaches that came within 1.0 m of the edge, mean time to
+     * get there, and mean closest distance to the edge without falling. */
     static const float caps[] = {0.4f, 0.2f, 0.1f};
-    for (unsigned i = 0; i < sizeof(caps) / sizeof(caps[0]); ++i) {
-        approach_results_t capped = approaches(false, caps[i]);
-        printf("T5 speed cap only, %.1f m/s, no guard: %u stair falls, %u kerb falls in %u approaches\n",
-               (double)caps[i], capped.falls[0], capped.falls[1], TRIALS);
+    printf("T5 compare over the same 11 s and paths (stair+kerb): falls, reached 1.0 m from edge, "
+           "mean time to 1.0 m, mean closest distance\n");
+    approach_results_t arms[4];
+    arms[0] = on;
+    for (unsigned i = 0; i < 3; ++i)
+        arms[i + 1] = approaches(false, caps[i]);
+    for (unsigned i = 0; i < 4; ++i) {
+        const approach_results_t *a = &arms[i];
+        const unsigned near = a->near[0] + a->near[1];
+        char label[40];
+        if (i == 0)
+            snprintf(label, sizeof label, "guard, no cap");
+        else
+            snprintf(label, sizeof label, "cap %.1f m/s, no guard", (double)caps[i - 1]);
+        printf("T5 %s: %u falls, %u of %u reached 1.0 m, %.2f s to 1.0 m, closest %.2f m\n", label,
+               a->falls[0] + a->falls[1], near, TRIALS,
+               near ? (a->near_s[0] + a->near_s[1]) / near : 0.0,
+               (a->closest_m[0] + a->closest_m[1]) / TRIALS);
     }
     fflush(stdout);
     for (unsigned course = 0; course < 2; ++course) {
