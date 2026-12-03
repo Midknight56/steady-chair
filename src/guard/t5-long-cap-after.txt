@@ -1,0 +1,6 @@
+$ build/host/chair-guard-t5 --long-cap   (host only, commit 7707ebc plus this option)
+T5 long: the same 10000 stair and kerb paths, 80 s per approach
+T5 long guard, no cap: 0 falls, 10000 stops held
+T5 long cap 0.4 m/s, no guard: 10000 falls
+T5 long cap 0.2 m/s, no guard: 10000 falls
+T5 long cap 0.1 m/s, no guard: 10000 falls

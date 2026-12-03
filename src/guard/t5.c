@@ -20,7 +20,9 @@ chair_veto_t chair_guard_evaluate(chair_guard_t *guard, const chair_state_t *sta
 }
 #endif
 
-enum { TRIALS = 10000, TURN_STEPS = 40, HELD_STEPS = 20, MAX_STEPS = 2200 };
+enum { TRIALS = 10000, TURN_STEPS = 40, HELD_STEPS = 20, MAX_STEPS = 2200, LONG_STEPS = 16000 };
+/* Steps per approach: 11 s by default; --long-cap uses 80 s. */
+static unsigned max_steps = MAX_STEPS;
 enum { MAX_DELAY_MS = 100, AGE_STEP_MS = 10, FIXED_DELAY_MS = 40 };
 #define NS_PER_MS UINT64_C(1000000)
 #define AGE_WARMUP_STEPS (MAX_DELAY_MS * NS_PER_MS / CHAIR_STEP_NS + 2)
@@ -79,7 +81,7 @@ static approach_results_t approaches(bool enabled, float cap_mps, const age_case
         bool slowed = false, false_stop = false;
         /* Every arm, guard or cap, gets the same 11 s and the same seeded paths. */
         double closest = 10, near_s = 0;
-        for (uint32_t tick = 1; tick <= warmup + MAX_STEPS; ++tick) {
+        for (uint32_t tick = 1; tick <= warmup + max_steps; ++tick) {
             unsigned trial_tick = tick > warmup ? tick - warmup : 0;
             chair_step_t step = {.tick = tick, .time_ns = tick * CHAIR_STEP_NS,
                                  .applied = {.seq = tick, .valid_ms = 100}};
@@ -324,6 +326,26 @@ static void print_age_row(unsigned value, age_case_t age)
     fflush(stdout);
 }
 
+static int run_long_cap(void)
+{
+    /* The same seeded paths as T5, but each approach gets 80 s instead of 11 s. A slow cap
+     * only delays the fall; given time, it reaches the edge. */
+    static const float caps[] = {0.4f, 0.2f, 0.1f};
+    max_steps = LONG_STEPS;
+    printf("T5 long: the same %u stair and kerb paths, %u s per approach\n", TRIALS,
+           (unsigned)(LONG_STEPS * CHAIR_STEP_NS / UINT64_C(1000000000)));
+    approach_results_t on = approaches(true, 0, NULL);
+    printf("T5 long guard, no cap: %u falls, %u stops held\n", on.falls[0] + on.falls[1],
+           on.held[0] + on.held[1]);
+    fflush(stdout);
+    for (unsigned i = 0; i < 3; ++i) {
+        approach_results_t a = approaches(false, caps[i], NULL);
+        printf("T5 long cap %.1f m/s, no guard: %u falls\n", (double)caps[i], a.falls[0] + a.falls[1]);
+        fflush(stdout);
+    }
+    return 0;
+}
+
 static int run_age_sweep(void)
 {
     const unsigned shipped_limit_ms = CHAIR_GUARD_SENSOR_AGE_NS / NS_PER_MS;
@@ -350,7 +372,9 @@ int main(int argc, char **argv)
         return run_t5();
     if (argc == 2 && strcmp(argv[1], "--sensor-age") == 0)
         return run_age_sweep();
-    fputs("Usage: chair-guard-t5 [--sensor-age]\n", stderr);
+    if (argc == 2 && strcmp(argv[1], "--long-cap") == 0)
+        return run_long_cap();
+    fputs("Usage: chair-guard-t5 [--sensor-age | --long-cap]\n", stderr);
     return 2;
 }
 #else
