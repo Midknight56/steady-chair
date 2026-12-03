@@ -3,7 +3,7 @@
 # One command start: build, then drive the chair on fresh QNX guests (one at a time) through
 # the doorway with and without the filter and up to the stairs, then open the clinic page.
 # No window opens. Each guest is stopped and removed after its drive.
-# Usage: bash scripts/demo.sh [--no-clinic]
+# Usage: bash scripts/demo.sh [--no-clinic] [--clinic-seconds N]
 set -euo pipefail
 cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.."
 repo=$PWD
