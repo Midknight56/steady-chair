@@ -1,0 +1,6 @@
+$ CHAIR_GUEST_NAME=steady-chair-g6-1 bash tests/target/t8.sh   (QNX 8.0 guest, commit f6b3e5d plus T8)
+steady-chair.rc: base started
+T8 no guard yet: 400 of 400 commands left the chair braked, sensors fresh
+steady-chair.rc: guard started
+T8 guard running: the chair moved on 400 of 400 commands
+T8 PASS: start script holds the brake until the guard runs
