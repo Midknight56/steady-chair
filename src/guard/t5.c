@@ -28,6 +28,9 @@ enum { MAX_DELAY_MS = 100, AGE_STEP_MS = 10, FIXED_DELAY_MS = 40 };
 #define AGE_WARMUP_STEPS (MAX_DELAY_MS * NS_PER_MS / CHAIR_STEP_NS + 2)
 /* Progress measure: the chair's own drop sensors read the edge within this range. */
 #define NEAR_EDGE_M 1.0
+#define SLOW_ZONE_CAP_MPS 0.4f
+
+typedef enum { UNGUARDED, SEPARATE_GUARD, INLINE_GUARD, SLOW_ZONE } approach_mode_t;
 
 static uint32_t draw(uint32_t *seed)
 {
@@ -38,7 +41,7 @@ static uint32_t draw(uint32_t *seed)
 }
 
 typedef struct {
-    unsigned falls[2], held[2], slowed[2], moved[2], near[2];
+    unsigned falls[2], held[2], slowed[2], moved[2], near[2], zone_stops[2];
     unsigned false_stops;
     double near_s[2], closest_m[2];
 } approach_results_t;
@@ -58,7 +61,7 @@ static chair_veto_t delayed_veto(chair_guard_t *guard, chair_state_t state,
 }
 
 /* cap_mps > 0 is the competing baseline: no guard, the chair's speed capped instead. */
-static approach_results_t approaches(bool enabled, float cap_mps, const age_case_t *age,
+static approach_results_t approaches(approach_mode_t mode, float cap_mps, const age_case_t *age,
                                      unsigned drop_percent)
 {
     approach_results_t totals = {0};
@@ -80,28 +83,35 @@ static approach_results_t approaches(bool enabled, float cap_mps, const age_case
         chair_guard_t fresh_guard = {0};
         chair_sensors_t history[AGE_WARMUP_STEPS] = {0};
         unsigned held = 0;
-        bool slowed = false, false_stop = false;
+        bool slowed = false, false_stop = false, zone_stopped = false;
         /* Every arm, guard or cap, gets the same 11 s and the same seeded paths. */
         double closest = 10, near_s = 0;
         for (uint32_t tick = 1; tick <= warmup + max_steps; ++tick) {
             unsigned trial_tick = tick > warmup ? tick - warmup : 0;
             chair_step_t step = {.tick = tick, .time_ns = tick * CHAIR_STEP_NS,
                                  .applied = {.seq = tick, .valid_ms = 100}};
+            chair_veto_t veto = {0};
+            uint64_t now_ns = UINT64_C(9000000000) + step.time_ns;
+            if (mode == SEPARATE_GUARD && !age)
+                veto = chair_guard_evaluate(&guard, &state, now_ns);
+
             if (trial_tick > 1 && trial_tick <= TURN_STEPS + 1)
                 step.applied.turn_radps = angle / (TURN_STEPS * CHAIR_STEP_NS / 1e9);
             if (trial_tick > TURN_STEPS + 1)
                 step.applied.speed_mps = cap_mps > 0 && speed > cap_mps ? cap_mps : speed;
 
-            chair_veto_t veto = {0};
-            uint64_t now_ns = UINT64_C(9000000000) + step.time_ns;
             if (age) {
                 unsigned slot = tick > delay ? (tick - 1 - delay) % AGE_WARMUP_STEPS : 0;
                 veto = delayed_veto(&guard, state, history[slot], now_ns, age->limit_ms * NS_PER_MS);
                 chair_veto_t fresh = chair_guard_evaluate(&fresh_guard, &state, now_ns);
                 if (veto.level == CHAIR_VETO_STOP && (step.applied.speed_mps || step.applied.turn_radps))
                     false_stop |= fresh.level != CHAIR_VETO_STOP || fresh.reason != CHAIR_REASON_DROP_AHEAD;
-            } else if (enabled) {
+            } else if (mode == INLINE_GUARD) {
                 veto = chair_guard_evaluate(&guard, &state, now_ns);
+            } else if (mode == SLOW_ZONE && step.applied.speed_mps > 0 &&
+                       fmin(state.sensors.drop_left_m, state.sensors.drop_right_m) <= NEAR_EDGE_M) {
+                step.applied.speed_mps = fminf(step.applied.speed_mps, SLOW_ZONE_CAP_MPS);
+                slowed = true;
             }
             /* The drive applies the veto to both axes after receiving a request. */
             if (veto.level == CHAIR_VETO_STOP) {
@@ -111,6 +121,8 @@ static approach_results_t approaches(bool enabled, float cap_mps, const age_case
                 step.applied.turn_radps *= 0.5f;
                 slowed |= trial_tick > TURN_STEPS + 1 && veto.reason == CHAIR_REASON_DROP_AHEAD;
             }
+            if (mode == SLOW_ZONE && trial_tick > TURN_STEPS + 1 && step.applied.speed_mps <= 0)
+                zone_stopped = true;
             if (chair_world_step(world, &step))
                 exit(2);
             if (drop_percent)
@@ -143,6 +155,7 @@ static approach_results_t approaches(bool enabled, float cap_mps, const age_case
         totals.near[course] += near_s > 0;
         totals.near_s[course] += near_s;
         totals.closest_m[course] += closest;
+        totals.zone_stops[course] += zone_stopped;
         totals.false_stops += false_stop;
         chair_world_free(world);
     }
@@ -270,38 +283,41 @@ static void missed_polls(void)
     EXPECT(&state, now, NONE, NONE, "fresh tick after poll gap");
 }
 
+static void print_comparison(const char *label, const approach_results_t *a)
+{
+    const unsigned near = a->near[0] + a->near[1];
+    printf("T5 %s: %u falls, %u of %u reached 1.0 m, %.2f s to 1.0 m, closest %.2f m\n", label,
+           a->falls[0] + a->falls[1], near, TRIALS,
+           near ? (a->near_s[0] + a->near_s[1]) / near : 0.0,
+           (a->closest_m[0] + a->closest_m[1]) / TRIALS);
+}
+
 static int run_t5(void)
 {
-    approach_results_t off = approaches(false, 0, NULL, 0);
+    approach_results_t off = approaches(UNGUARDED, 0, NULL, 0);
     printf("T5 guard off: %u stair falls, %u kerb falls in %u approaches\n",
            off.falls[0], off.falls[1], TRIALS);
     fflush(stdout);
-    approach_results_t on = approaches(true, 0, NULL, 0);
+    approach_results_t on = approaches(SEPARATE_GUARD, 0, NULL, 0);
     printf("T5 guard on: %u stair falls, %u kerb falls, %u stops held in %u approaches\n",
            on.falls[0], on.falls[1], on.held[0] + on.held[1], TRIALS);
     fflush(stdout);
-    /* Competing baseline: a speed cap only, no guard, same paths and same 11 s as the guard arm.
-     * Reported for each arm: falls, approaches that came within 1.0 m of the edge, mean time to
-     * get there, and mean closest distance to the edge without falling. */
+    approach_results_t inline_guard = approaches(INLINE_GUARD, 0, NULL, 0);
+    approach_results_t zone = approaches(SLOW_ZONE, 0, NULL, 0);
     static const float caps[] = {0.4f, 0.2f, 0.1f};
     printf("T5 compare over the same 11 s and paths (stair+kerb): falls, reached 1.0 m from edge, "
            "mean time to 1.0 m, mean closest distance\n");
-    approach_results_t arms[4];
-    arms[0] = on;
-    for (unsigned i = 0; i < 3; ++i)
-        arms[i + 1] = approaches(false, caps[i], NULL, 0);
-    for (unsigned i = 0; i < 4; ++i) {
-        const approach_results_t *a = &arms[i];
-        const unsigned near = a->near[0] + a->near[1];
+    print_comparison("no guard, no cap", &off);
+    print_comparison("guard, no cap", &on);
+    print_comparison("guard in filter loop, no cap", &inline_guard);
+    print_comparison("slow zone (1.0 m, 0.4 m/s), no stop", &zone);
+    printf("T5 slow zone: %u entries with a moving request, %u approaches with a stopped request\n",
+           zone.slowed[0] + zone.slowed[1], zone.zone_stops[0] + zone.zone_stops[1]);
+    for (unsigned i = 0; i < sizeof(caps) / sizeof(caps[0]); ++i) {
+        approach_results_t capped = approaches(UNGUARDED, caps[i], NULL, 0);
         char label[40];
-        if (i == 0)
-            snprintf(label, sizeof label, "guard, no cap");
-        else
-            snprintf(label, sizeof label, "cap %.1f m/s, no guard", (double)caps[i - 1]);
-        printf("T5 %s: %u falls, %u of %u reached 1.0 m, %.2f s to 1.0 m, closest %.2f m\n", label,
-               a->falls[0] + a->falls[1], near, TRIALS,
-               near ? (a->near_s[0] + a->near_s[1]) / near : 0.0,
-               (a->closest_m[0] + a->closest_m[1]) / TRIALS);
+        snprintf(label, sizeof label, "cap %.1f m/s, no guard", (double)caps[i]);
+        print_comparison(label, &capped);
     }
     fflush(stdout);
     for (unsigned course = 0; course < 2; ++course) {
@@ -310,6 +326,12 @@ static int run_t5(void)
         CHECK(on.moved[course] == TRIALS / 2);
         CHECK(on.slowed[course] == TRIALS / 2);
         CHECK(on.held[course] == TRIALS / 2);
+        CHECK(inline_guard.falls[course] == 0);
+        CHECK(inline_guard.moved[course] == TRIALS / 2);
+        CHECK(inline_guard.slowed[course] == TRIALS / 2);
+        CHECK(inline_guard.held[course] == TRIALS / 2);
+        CHECK(zone.slowed[course] == TRIALS / 2);
+        CHECK(zone.zone_stops[course] == 0);
     }
     clocks();
     hazards();
@@ -323,7 +345,7 @@ static int run_noisy(void)
     static const unsigned losses[] = {5, 20};
     bool fell = false;
     for (unsigned i = 0; i < sizeof(losses) / sizeof(losses[0]); ++i) {
-        approach_results_t totals = approaches(true, 0, NULL, losses[i]);
+        approach_results_t totals = approaches(SEPARATE_GUARD, 0, NULL, losses[i]);
         unsigned falls = totals.falls[0] + totals.falls[1];
         printf("T5 noisy (%u%% missed updates): %u falls, %u stops held in %u approaches\n",
                losses[i], falls, totals.held[0] + totals.held[1], TRIALS);
@@ -334,7 +356,7 @@ static int run_noisy(void)
 
 static void print_age_row(unsigned value, age_case_t age)
 {
-    approach_results_t totals = approaches(true, 0, &age, 0);
+    approach_results_t totals = approaches(SEPARATE_GUARD, 0, &age, 0);
     unsigned near = totals.near[0] + totals.near[1];
     printf("%u\t%u\t%u\t%u\t", value, totals.falls[0] + totals.falls[1],
            totals.false_stops, near);
@@ -353,12 +375,12 @@ static int run_long_cap(void)
     max_steps = LONG_STEPS;
     printf("T5 long: the same %u stair and kerb paths, %u s per approach\n", TRIALS,
            (unsigned)(LONG_STEPS * CHAIR_STEP_NS / UINT64_C(1000000000)));
-    approach_results_t on = approaches(true, 0, NULL, 0);
+    approach_results_t on = approaches(SEPARATE_GUARD, 0, NULL, 0);
     printf("T5 long guard, no cap: %u falls, %u stops held\n", on.falls[0] + on.falls[1],
            on.held[0] + on.held[1]);
     fflush(stdout);
     for (unsigned i = 0; i < 3; ++i) {
-        approach_results_t a = approaches(false, caps[i], NULL, 0);
+        approach_results_t a = approaches(UNGUARDED, caps[i], NULL, 0);
         printf("T5 long cap %.1f m/s, no guard: %u falls\n", (double)caps[i], a.falls[0] + a.falls[1]);
         fflush(stdout);
     }

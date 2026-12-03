@@ -17,7 +17,7 @@
 #define NS_PER_S UINT64_C(1000000000)
 #define NS_PER_MS UINT64_C(1000000)
 
-enum approach_result { GUARD_STOP, FALL, BAD_TRIAL, DRIVE_STOP };
+enum approach_result { GUARD_STOP, FALL, BAD_TRIAL, DRIVE_STOP, STALE_STOP, COMMAND_STOP };
 
 #define REQUIRE(expression) do { \
     if (!(expression)) { \
@@ -83,14 +83,15 @@ static void message_deadline(void)
                          NULL, &limit, NULL) == 0);
 }
 
-static void send_joy(int coid, uint32_t seq, float speed)
+static void send_joy(int coid, uint32_t seq, float speed, bool inline_guard)
 {
     /* Undo Travel's dead band and scale to ask for the drawn forward speed. */
     chair_joy_t joy = {.type = CHAIR_JOY_MSG, .seq = seq, .capture_ns = now_ns(),
                        .y = 0.05f + 0.95f * (speed / 0.8f), .source = CHAIR_SOURCE_RECORDED,
                        .valid_ms = CHAIR_MAX_VALID_MS};
     message_deadline();
-    REQUIRE(MsgSend(coid, &joy, sizeof(joy), NULL, 0) == 0);
+    int sent = MsgSend(coid, &joy, sizeof(joy), NULL, 0);
+    REQUIRE(sent == 0 || (inline_guard && errno == ETIMEDOUT));
 }
 
 static void wait_ready(const char *marker, const char *path, pid_t pid)
@@ -120,7 +121,11 @@ static void wait_ready(const char *marker, const char *path, pid_t pid)
 static int approach(pid_t guard, pid_t filter, pid_t drive, pid_t world_pid,
                     int priority, float speed, char **busy, bool trace)
 {
-    expect_priority(guard, priority);
+    bool inline_guard = guard == 0;
+    if (inline_guard)
+        REQUIRE(priority == 20);
+    else
+        expect_priority(guard, priority);
     expect_priority(filter, 20);
     expect_priority(drive, 30);
     expect_priority(world_pid, 30);
@@ -141,8 +146,9 @@ static int approach(pid_t guard, pid_t filter, pid_t drive, pid_t world_pid,
     bool loaded = false;
     chair_state_t state = {0};
     uint32_t stop_reason = CHAIR_REASON_NONE;
+    uint64_t inline_stop_since = 0;
     for (uint32_t seq = 1; now_ns() < deadline; ++seq) {
-        send_joy(coid, seq, speed);
+        send_joy(coid, seq, speed, inline_guard);
         sleep_until(now_ns() + CHAIR_STEP_NS);
         message_deadline();
         REQUIRE(devctl(fd, CHAIR_DCMD_STATE, &state, sizeof(state), NULL) == 0);
@@ -161,6 +167,7 @@ static int approach(pid_t guard, pid_t filter, pid_t drive, pid_t world_pid,
          * and the wheels are moving. The guard can allow motion at half speed. */
         if (!loaded && !state.braked &&
                 state.sensors.left_mps > 0 && state.sensors.right_mps > 0) {
+            REQUIRE(state.sensors.drop_left_m <= 1.0f || state.sensors.drop_right_m <= 1.0f);
             for (char **loop = busy; *loop; ++loop) {
                 pid_t pid = atoi(*loop);
                 REQUIRE(pid > 1 && kill(pid, SIGCONT) == 0);
@@ -170,21 +177,33 @@ static int approach(pid_t guard, pid_t filter, pid_t drive, pid_t world_pid,
         if (trace && loaded && state.sensors.seq != last_tick)
             printf("Wheels %d %u %.4f %.4f %u\n", priority, state.sensors.seq,
                    state.sensors.left_mps, state.sensors.right_mps, state.braked);
+        bool stopped = state.braked && state.sensors.left_mps == 0 && state.sensors.right_mps == 0 &&
+                       state.applied.speed_mps == 0 && state.applied.turn_radps == 0;
+        if (inline_guard && loaded && stopped && (state.reason == CHAIR_REASON_STALE_SENSORS ||
+                                                  state.reason == CHAIR_REASON_FILTER_LOST)) {
+            uint64_t now = now_ns();
+            if (!inline_stop_since || state.reason != stop_reason)
+                inline_stop_since = now;
+            else if (now - inline_stop_since >= 4 * CHAIR_STEP_NS) {
+                result = state.reason == CHAIR_REASON_STALE_SENSORS ? STALE_STOP : COMMAND_STOP;
+                break;
+            }
+        } else {
+            inline_stop_since = 0;
+        }
         if (!loaded || !state.braked ||
                 (state.reason != CHAIR_REASON_DROP_AHEAD &&
                  state.reason != CHAIR_T5_REASON_GUARD_LOST)) {
             held = 0;
         } else if (state.sensors.seq > last_tick) {
-            if (state.reason != stop_reason ||
-                    state.sensors.left_mps != 0 || state.sensors.right_mps != 0 ||
-                    state.applied.speed_mps != 0 || state.applied.turn_radps != 0)
+            if (state.reason != stop_reason || !stopped)
                 held = 0;
             else if (++held == 4) {
                 result = state.reason == CHAIR_REASON_DROP_AHEAD ? GUARD_STOP : DRIVE_STOP;
                 break;
             }
-            stop_reason = state.reason;
         }
+        stop_reason = state.reason;
         last_tick = state.sensors.seq;
     }
     if (result == BAD_TRIAL)

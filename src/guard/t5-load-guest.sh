@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 set -euo pipefail
 cd "$(dirname "$0")/../.."
-: "${CHAIR_GUEST_NAME:?Set CHAIR_GUEST_NAME to steady-chair-g5-<N>}"
+: "${CHAIR_GUEST_NAME:?Set CHAIR_GUEST_NAME to steady-chair-g5-<N> or your assigned guest name}"
 trials=${1:-100}
-if [[ ! $CHAIR_GUEST_NAME =~ ^steady-chair-g(5|11)-[0-9]+$ ]]; then
-    echo 'Guest name must match steady-chair-g5-<N> or steady-chair-g11-<N>' >&2
+if [[ ! $CHAIR_GUEST_NAME =~ ^steady-chair-g(5|11|15)-[0-9]+$ ]]; then
+    echo 'Guest name must use steady-chair-g5-, steady-chair-g11- or steady-chair-g15- and a numeric suffix' >&2
     exit 2
 fi
 if [[ ! $trials =~ ^[1-9][0-9]{0,2}$ ]] || (( trials % 2 || $# > 1 )); then
@@ -19,6 +19,9 @@ if [[ ! ${QVM_MAX:-} =~ ^[1-9][0-9]?$ ]] || (( QVM_MAX > 12 )); then
 fi
 
 bins=(build/qnx/{chair-guard,chair-guard-load,chair-filter,drive-t5,drive-t5-control,chair-world-stub})
+if [[ -z ${CHAIR_FILM_LOAD_TRACE:-} ]]; then
+    bins+=(build/qnx/chair-filter-t5-inline)
+fi
 make -s "${bins[@]}"
 while true; do
     guests=$(qvm list)

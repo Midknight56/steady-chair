@@ -1,8 +1,12 @@
 T5 guard off: 5000 stair falls, 5000 kerb falls in 10000 approaches
 T5 guard on: 0 stair falls, 0 kerb falls, 10000 stops held in 10000 approaches
 T5 compare over the same 11 s and paths (stair+kerb): falls, reached 1.0 m from edge, mean time to 1.0 m, mean closest distance
+T5 no guard, no cap: 10000 falls, 10000 of 10000 reached 1.0 m, 1.35 s to 1.0 m, closest 0.00 m
 T5 guard, no cap: 0 falls, 10000 of 10000 reached 1.0 m, 1.93 s to 1.0 m, closest 0.58 m
+T5 guard in filter loop, no cap: 0 falls, 10000 of 10000 reached 1.0 m, 1.93 s to 1.0 m, closest 0.58 m
+T5 slow zone (1.0 m, 0.4 m/s), no stop: 10000 falls, 10000 of 10000 reached 1.0 m, 1.35 s to 1.0 m, closest 0.00 m
+T5 slow zone: 10000 entries with a moving request, 0 approaches with a stopped request
 T5 cap 0.4 m/s, no guard: 10000 falls, 10000 of 10000 reached 1.0 m, 3.03 s to 1.0 m, closest 0.00 m
 T5 cap 0.2 m/s, no guard: 5279 falls, 9982 of 10000 reached 1.0 m, 5.84 s to 1.0 m, closest 0.14 m
 T5 cap 0.1 m/s, no guard: 0 falls, 4442 of 10000 reached 1.0 m, 8.12 s to 1.0 m, closest 1.05 m
-43 checks, 0 failures
+55 checks, 0 failures
