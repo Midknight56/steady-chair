@@ -1,13 +1,16 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: Apache-2.0
-# One command start: build, then drive the chair on fresh QNX guests (one at a time) through
-# the doorway with and without the filter and up to the stairs, then open the clinic page.
-# No window opens. Each guest is stopped and removed after its drive.
-# Usage: bash scripts/demo.sh [--no-clinic] [--clinic-seconds N]
+# Write the offline replay. Use --live to build and drive on fresh QNX guests.
+# Usage: bash scripts/demo.sh [--live [--no-clinic] [--clinic-seconds N]]
 set -euo pipefail
 cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.."
-repo=$PWD
 export LC_ALL=C PYTHONDONTWRITEBYTECODE=1
+case ${1:-} in
+    "") exec python3 -B scripts/demo.py --replay ;;
+    --live) shift ;;
+    --no-clinic|--clinic-seconds|--clinic-seconds=*) ;; # Existing live entry points.
+    *) printf '%s\n' 'Usage: bash scripts/demo.sh [--live [--no-clinic] [--clinic-seconds N]]' >&2; exit 2 ;;
+esac
 work=$(mktemp -d -t steady-chair-demo.XXXXXX)
 trap 'rm -rf -- "$work"' EXIT
 trap 'exit 130' INT

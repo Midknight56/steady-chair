@@ -3,21 +3,25 @@
 The QNX controller drives the chair through the door.
 
 2
-00:00:12,000 --> 00:00:21,000
+00:00:12,000 --> 00:00:15,000
 Same shaky hand. Steadier path through the door.
 
 3
+00:00:15,000 --> 00:00:21,000
+Less shake at the wheels, not more door passes. The slower Room profile raises passes.
+
+4
 00:00:21,000 --> 00:00:33,000
 The guard stops the chair before the stairs.
 
-4
+5
 00:00:33,000 --> 00:00:57,000
 The clinician fits and approves the settings.
 
-5
+6
 00:00:57,000 --> 00:01:08,000
 Under load, the guard stops the chair. At lower priority, the drive takes over.
 
-6
+7
 00:01:08,000 --> 00:01:20,000
 All ten checks pass in the recorded run.

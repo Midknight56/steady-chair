@@ -23,6 +23,7 @@ WIDTH, HEIGHT, RATE = 1280, 720, 25
 DOOR_CARD_SECONDS = 9
 PRIORITY_SECONDS = 11
 GATE_SECONDS = 12
+DOOR_EXPLANATION = "Less shake at the wheels, not more door passes. The slower Room profile raises passes."
 INK = "#F2F6F4"
 SOFT = "#AEC4CC"
 BG = "#101F29"
@@ -342,6 +343,40 @@ def gate_movie(work):
         yield image
 
 
+def saved_gate_card(record, log):
+    """Draw the saved result without inventing progress times."""
+    rows, summary = gate_report(record)
+    if (rows, summary) != gate_report(log):
+        raise ValueError("The full gate log differs from the saved record")
+    if re.findall(r"^Running (\S+(?: load)?)\. (.+)$", log, re.M) != rows:
+        raise ValueError("The full gate log has different rows or order")
+    commit = re.search(r"^Fresh clone of commit ([0-9a-f]{40}),", record, re.M)
+    if commit is None or commit[1] not in log.splitlines()[0]:
+        raise ValueError("The full gate log does not identify the saved commit")
+    total = summary.removesuffix(" s.").rsplit(" ", 1)[-1]
+    if f"gate_exit=0 seconds={total}" not in log.splitlines():
+        raise ValueError("The full gate log does not confirm the saved result and time")
+
+    times = {row: seconds for row, seconds in re.findall(
+        r"^\| (\S+(?: load)?) \| [^|]+ \| PASS \| [^|]+ \| *(\d+ s)? *\|$", record, re.M)}
+    if tuple(times) != tuple(row for row, _ in rows):
+        raise ValueError("The saved gate record does not have a time column for every row")
+    image, draw = canvas("All ten checks pass",
+                         f"Saved record of the whole gate at commit {commit[1][:7]}")
+    for index, (row, label) in enumerate(rows):
+        y = 183 + 42 * index
+        fill = PANEL if index % 2 == 0 else BG
+        draw.rounded_rectangle((44, y, 1236, y + 39), 7, fill=fill)
+        word(draw, 61, y + 8, row, 23, TEAL, True)
+        word(draw, 183, y + 8, label, 23)
+        if times[row]:
+            word(draw, 1080, y + 8, times[row], 21, SOFT, anchor="rt")
+        word(draw, 1209, y + 8, "PASS", 23, TEAL, True, anchor="rt")
+    word(draw, 48, 620, summary, 29, TEAL, True)
+    word(draw, 49, 659, TIMING_NOTE, 19, SOFT)
+    return image
+
+
 def numbers(work):
     source = work / "source/src"
     doorway = (source / "filter/t4-doorway-after.txt").read_text(encoding="utf-8")
@@ -445,11 +480,44 @@ def window_report(work, takes, output):
                 writer.writerows([scene, *row] for row in reader)
 
 
+def write_captions(output):
+    lengths = [float(probe(output / f"{stem}.mp4")["streams"][0]["duration"]) for stem in CLIPS]
+    (output / "captions.srt").write_text(captions(lengths, DOOR_EXPLANATION), encoding="utf-8")
+
+
+def render_saved_gate(output, record_path, log_path):
+    record = record_path.read_text(encoding="utf-8")
+    log = log_path.read_text(encoding="utf-8")
+    card = saved_gate_card(record, log)
+    notes_path = output / "live-checks.txt"
+    notes = notes_path.read_text(encoding="utf-8").splitlines()
+    _, summary = gate_report(record)
+    _, previous = gate_report((output / "gate-run.md").read_text(encoding="utf-8"))
+    if notes[4:5] != [previous]:
+        raise ValueError("The previous gate summary is missing from the film checks")
+
+    write_frames(hold(card, GATE_SECONDS), output / "06-gate.mp4")
+    write_captions(output)
+    (output / "gate-run.md").write_text(record, encoding="utf-8")
+    notes[4] = summary
+    notes_path.write_text("\n".join(notes) + "\n", encoding="utf-8")
+    print(f"PASS Saved gate card matches the full run log. {summary}")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("work", type=Path)
+    parser.add_argument("work", type=Path, help="film work folder, or output folder with --saved-gate")
     parser.add_argument("takes", type=Path, nargs="?")
+    parser.add_argument("--saved-gate", type=Path, help="replace only the gate clip using this saved record")
+    parser.add_argument("--gate-log", type=Path, help="full run log for --saved-gate")
     args = parser.parse_args()
+    if args.saved_gate:
+        if args.gate_log is None or args.takes is not None:
+            parser.error("--saved-gate requires --gate-log and reuses all other clips")
+        render_saved_gate(args.work, args.saved_gate, args.gate_log)
+        return
+    if args.gate_log is not None:
+        parser.error("--gate-log requires --saved-gate")
     work = args.work
     output = work / "evidence"
     clips = [output / f"{stem}.mp4" for stem in CLIPS]
@@ -458,14 +526,14 @@ def main():
         door_movie(work, args.takes, clips[1])
         home_movie(args.takes / "03-stair", clips[2])
         clinic_movie(work, clips[3])
+        frame(clips[3], 20, output / "clinic-page.jpg")
         for stem, second in STILLS.items():
             frame(output / f"{stem}.mp4", second, output / f"{stem}.png")
         window_report(work, args.takes, output / "window-survey.csv")
     recording = priority_record(work)
     write_frames(priority_movie(*recording), clips[4])
     write_frames(gate_movie(work), clips[5])
-    lengths = [float(probe(clip)["streams"][0]["duration"]) for clip in clips]
-    (output / "captions.srt").write_text(captions(lengths), encoding="utf-8")
+    write_captions(output)
     for name in ("priority-load.txt", "priority-policy.txt"):
         shutil.copyfile(work / name, output / name)
     print("PASS Live wheel motion, held brakes, approach counts and the filter priority refusal.")

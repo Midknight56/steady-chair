@@ -67,11 +67,13 @@ Steady Chair is a research prototype.
 
 ## One command start
 
-After the `tools/qvm` setup above, one command builds the programs and drives the chair on fresh QNX machines, one at a time, against the headless world on this host. It drives the same recorded hand tremor through the doorway with no filter and with fixed low pass, then holds forward toward the stairs with the adaptive filter. It prints each crossing, the turn shake and the guard stop. Then it starts the clinic page on this host and prints its address; Ctrl+C stops it. The tremor archive is fetched once into `~/.cache/steady-chair-data`. No window opens. Local UDP port 14106 must be free.
+Run `bash scripts/demo.sh` to refresh the [saved replay](evidence/demo/index.html) and print its path. The page opens directly in a browser.
+
+After the `tools/qvm` setup above, use `--live` to build the programs and drive the chair on fresh QNX machines, one at a time, against the headless world on this host. It drives the same recorded hand tremor through the doorway with no filter and with fixed low pass, then holds forward toward the stairs with the adaptive filter. It prints each crossing, the turn shake and the guard stop. Then it starts the clinic page on this host and prints its address; Ctrl+C stops it. The tremor archive is fetched once into `~/.cache/steady-chair-data`. No window opens. Local UDP port 14106 must be free.
 
 ```bash
-bash scripts/demo.sh             # ends with the clinic page
-bash scripts/demo.sh --no-clinic
+bash scripts/demo.sh --live
+bash scripts/demo.sh --live --no-clinic
 ```
 
 ## Adding a package

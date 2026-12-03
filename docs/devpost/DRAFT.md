@@ -71,6 +71,7 @@ A fixed rate control loop with a safety veto on QNX. [`codelab/markdown/fixed-ra
 
 - 0:00 The QNX controller drives the chair through the door.
 - 0:12 Same shaky hand. Steadier path through the door.
+- 0:15 Less shake at the wheels, not more door passes. The slower Room profile raises passes.
 - 0:21 The guard stops the chair before the stairs.
 - 0:33 The clinician fits and approves the settings.
 - 0:57 Under load, the guard stops the chair. At lower priority, the drive takes over.

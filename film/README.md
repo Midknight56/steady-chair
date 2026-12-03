@@ -32,7 +32,18 @@ every 0.2 seconds.
 | `03-stair` | Live | The same home recorder and a fresh guest. The chair moves, then stops at the stairs while forward is still held. The drive state confirms the brake and the reason for the stop. |
 | `04-clinic` | Live | A hidden browser records the clinic on the host. It sees the stair stop from the guest and runs the fit on the same tremor recording. It selects Travel, opens the review and saves the approved settings. |
 | `05-priority` | Live | The load row records wheel motion and the brake on the first approach at each guard priority. The remaining approaches advance the counts. The policy row records the filter's refused priority request. The source recordings are `priority-load.txt` and `priority-policy.txt` beside the clips. |
-| `06-gate` | Live | The same `bash scripts/gate.sh` run, sped up. The film follows its progress and ends with S0, T1 through T8 and T5 load. The terminal result is saved as `gate-run.md` beside the clips. |
+| `06-gate` | Saved record | The whole gate at commit `70cda77`. The card uses the row names and times from [the saved run](../evidence/gate-20261203-082800.md). Its result is also saved as `gate-run.md` beside the clips. |
+
+To replace only the gate clip from the saved record, run these commands in
+WSL. This reuses the other clips and gives the clinic captions a strip below
+the recording when it joins the film.
+
+```bash
+python3 -B film/render.py evidence/film \
+  --saved-gate evidence/gate-20261203-082800.md \
+  --gate-log /mnt/d/Projects/qnx-entries/_logs/l6-scfresh-run.log
+bash film/join.sh
+```
 
 The home and chair are simulated. The 3D recorder takes in the world
 positions from the running controller, then writes each frame to a movie

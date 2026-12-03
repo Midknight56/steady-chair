@@ -17,8 +17,7 @@ from fractions import Fraction
 
 OUTPUT = Path(__file__).resolve().parents[1] / "evidence/film"
 CLIPS = ("01-home", "02-door", "03-stair", "04-clinic", "05-priority", "06-gate")
-LIVE_CLIPS = set(CLIPS)
-# The priority and gate recordings take their data directly from a guest, with no display.
+# These clips show the live home recorder or clinic browser.
 SURVEYED = {"01-home", "02-door", "03-stair", "04-clinic"}
 CLIP_LIMITS = {"01-home": (10, 15), "02-door": (8, 10), "05-priority": (10, 12)}
 CAPTIONS = (
@@ -29,6 +28,8 @@ CAPTIONS = (
     "Under load, the guard stops the chair. At lower priority, the drive takes over.",
     "All ten checks pass in the recorded run.",
 )
+DOOR_EXPLANATION = "Less shake at the wheels, not more door passes. The slower Room profile raises passes."
+DOOR_INTRO_MS = 3000
 STILLS = {"01-home": 4.36, "02-door": 8, "03-stair": 8}
 GATE_ROWS = ("S0", "T1", "T2", "T3", "T4", "T5", "T5 load", "T6", "T7", "T8")
 TIMING_NOTE = "our own program under QEMU, not a measure of QNX"
@@ -56,14 +57,19 @@ def srt_time(milliseconds):
     return f"{hours:02d}:{minutes:02d}:{seconds:02d},{fraction:03d}"
 
 
-def captions(durations):
+def captions(durations, door_explanation=DOOR_EXPLANATION):
     start = 0
-    blocks = []
-    for index, (length, line) in enumerate(zip(durations, CAPTIONS, strict=True), 1):
+    cues = []
+    for stem, length, line in zip(CLIPS, durations, CAPTIONS, strict=True):
         end = start + round(length * 1000)
-        blocks.append(f"{index}\n{srt_time(start)} --> {srt_time(end)}\n{line}")
+        if stem == "02-door":
+            split = start + DOOR_INTRO_MS
+            cues.extend(((start, split, line), (split, end, door_explanation)))
+        else:
+            cues.append((start, end, line))
         start = end
-    return "\n\n".join(blocks) + "\n"
+    return "\n\n".join(f"{i}\n{srt_time(start)} --> {srt_time(end)}\n{line}"
+                       for i, (start, end, line) in enumerate(cues, 1)) + "\n"
 
 
 def frame(clip, second, destination):
@@ -112,12 +118,12 @@ def check_media(output):
     priority_index = CLIPS.index("05-priority")
     if sum(durations[:priority_index]) != 57 or sum(durations[:priority_index + 1]) != 68:
         raise ValueError("The priority scene must run from 0:57 to 1:08")
-    live = sum(length for stem, length in zip(CLIPS, durations, strict=True) if stem in LIVE_CLIPS)
+    live = sum(length for stem, length in zip(CLIPS, durations, strict=True) if stem in SURVEYED)
     if live * 2 <= total:
         raise ValueError("Live footage must take more than half the film")
     if (output / "captions.srt").read_text(encoding="utf-8").strip() != captions(durations).strip():
         raise ValueError("Caption text or clip boundaries differ")
-    print(f"PASS {len(CAPTIONS)} exact captions and {float(total):.2f} s of silent video, "
+    print(f"PASS {len(CAPTIONS) + 1} exact captions and {float(total):.2f} s of silent video, "
           f"{float(live):.2f} s live")
     return clips, stills, rates, durations
 
