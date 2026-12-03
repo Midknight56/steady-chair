@@ -21,7 +21,7 @@ make test
 | `make host` | Builds the C tests, the flat world server and the bench fixture under `build/host/`. |
 | `make qnx` | Builds input, filter, drive, world server and test reader under `build/qnx/`. Uses `qcc -Vgcc_ntox86_64`. |
 | `make test` | Runs the host contract and world tests, package tests and the bench fixture. |
-| `build/host/chair-bench` | Runs a moving step and a stop step. No filter comparison is implemented yet. |
+| `build/host/chair-bench` | Runs a moving step and a stop step as a quick self test. The filter comparison on 101 real tremor recordings is `bash bench/report.sh`; its result is [bench/report.md](bench/report.md). |
 
 ## Guest test
 
@@ -40,7 +40,7 @@ bash tests/target/s0_skeleton.sh
 bash scripts/gate.sh
 ```
 
-The gate runs S0 on its own fresh guest. It writes a table under `evidence/`. Its exit status is 1 while any planned test is red. S0 on its own exits 0 when the sample and brake checks pass.
+The gate runs eight rows: S0 and T1 to T7. Each row that needs QNX starts its own fresh machine. T4 downloads the PhysioNet tremor archive (about 3.7 MB) and checks it against its published SHA256 list. The gate writes its table to `evidence/gate-<time>.md`. It exits 0 only when all eight rows pass, and 1 when any row is red. S0 on its own exits 0 when the sample and brake checks pass.
 
 To skip `tools/qvm`, set `CHAIR_GUEST_BACKEND=qemu`, install `qemu-system-x86_64`, `sshpass`, OpenSSH and `ss`, and enable KVM for the current user. Set `QNX_IMAGE_DIR` to the folder containing `ifs.bin` and the raw `disk-qemu` file. The helper boots a snapshot and uses SSH on local port 2222. It uses the stock guest login. Set `CHAIR_GUEST_PASSWORD` if the image password differs. For a manual boot use `bash scripts/run-qemu.sh "$QNX_IMAGE_DIR"`. Close that machine before running an automated test.
 
