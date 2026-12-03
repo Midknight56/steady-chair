@@ -40,4 +40,4 @@ grep -Fx "world tick=$moving_tick seq=37 wheel=0.500" world.out
 braked_tick=$(on -u 1803:1803 ./read-state braked)
 [ "$braked_tick" -gt "$moving_tick" ]
 grep -Fx "world tick=$braked_tick seq=37 wheel=0.000" world.out
-echo 'S0 PASS: one sample reached the world and the drive braked on expiry'
+echo 'S0 PASS: one reading reached the world and the drive braked on expiry'

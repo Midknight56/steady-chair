@@ -9,6 +9,7 @@ gate_begin() { GATE_NAME=$1; GATE_T0=$(date +%s); GATE_ROWS=(); GATE_RED=0; }
 gate_case() {
   local id=$1 what=$2; shift 2
   local out rc t0=$(date +%s)
+  echo "Running $id. $what" >&2
   out=$("$@" 2>&1); rc=$?
   local last; last=$(printf '%s\n' "$out" | grep -v '^\s*$' | tail -1 | tr '|' '/' | cut -c1-80)
   if [ $rc -eq 0 ]; then GATE_ROWS+=("| $id | $what | PASS | $last | $(( $(date +%s) - t0 )) s |")
@@ -19,7 +20,7 @@ gate_end() {
   local dir; dir="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)/evidence"; mkdir -p "$dir"
   local f="$dir/gate-$(date +%Y%m%d-%H%M%S).md"
   { echo "# Gate: $GATE_NAME ($(date '+%d %b %Y %I:%M %p'))"; echo
-    echo "| Test | Checks | Result | Number or last line | Time |"; echo "| --- | --- | --- | --- | --- |"
+    echo "| Row | Checks | Result | Number or last line | Time |"; echo "| --- | --- | --- | --- | --- |"
     printf '%s\n' "${GATE_ROWS[@]}"; echo
     echo "Red: $GATE_RED of ${#GATE_ROWS[@]}. Total time $(( $(date +%s) - GATE_T0 )) s."; } | tee "$f"
   [ $GATE_RED -eq 0 ]
