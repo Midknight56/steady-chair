@@ -234,14 +234,10 @@ int main(int argc, char **argv)
     if (world_fd < 0 || connect(world_fd, (struct sockaddr *)&addr, sizeof(addr)) < 0 ||
         fcntl(world_fd, F_SETFL, O_NONBLOCK) < 0) { perror("world link"); return 1; }
 
-#ifdef CHAIR_DRIVE_T5_FIXED_PRIORITY
-    /* Model a motor controller that keeps its launch priority even when a
-     * lower priority client sends a command. Used only in the T5 check. */
+    /* The drive keeps its launch priority (30, above the filter) even when a
+     * lower priority client sends a command, so its brake deadlines never wait. */
     int chid = ChannelCreate(_NTO_CHF_DISCONNECT | _NTO_CHF_UNBLOCK | _NTO_CHF_FIXED_PRIORITY);
     dispatch_t *dp = chid < 0 ? NULL : dispatch_create_channel(chid, 0);
-#else
-    dispatch_t *dp = dispatch_create();
-#endif
     if (!dp) { perror("dispatch"); return 1; }
     resmgr_connect_funcs_t connect_funcs;
     resmgr_io_funcs_t io;

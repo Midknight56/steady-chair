@@ -13,7 +13,7 @@ run_filter() {
 role=${1:-}
 [ "$#" -gt 0 ] && shift
 case "$role" in
-    drive) exec on -u 0:1803 ./chair-drive "$@" ;;
+    drive) exec on -u 0:1803 -p 30f ./chair-drive "$@" ;;
     guard) exec on -u 0:1803 -p 25f ./chair-guard "$@" ;;
     filter) run_filter ./chair-filter "$@" ;;
     filter-probe) run_filter ./chair-fault-t6 policy "$@" ;;
