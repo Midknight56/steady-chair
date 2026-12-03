@@ -243,7 +243,8 @@ def drives(work, bridge):
     write_input(work / "tremor.txt", axes[:6000], lambda _: 0.65)
     input_path = work / "input.txt"
     write_input(input_path, axes[:3200], lambda index: 0.85 if 50 < index <= 1100 else 0)
-    raw, _ = run_course(work, 1, "raw", "doorway", "none", input_path)
+    raw, _ = run_course(work, 1, "02-raw", "doorway", "none", input_path, bridge, DOOR_SECONDS)
+    (work / "raw.csv").write_bytes((bridge / "sim/home3d/build/02-raw/steps.csv").read_bytes())
     filtered, _ = run_course(work, 2, "01-home", "doorway", "lowpass", input_path,
                              bridge, DOOR_SECONDS)
     for trace in (raw, filtered):
@@ -254,7 +255,7 @@ def drives(work, bridge):
     if float(filtered[8 * 25]["x"]) <= 3.4:
         raise RuntimeError("The live doorway still is before the chair clears the door")
     (work / "filtered.csv").write_bytes((bridge / "sim/home3d/build/01-home/steps.csv").read_bytes())
-    print("PASS Same recorded input. Both chairs cross the doorway. The home recorded the filtered run.",
+    print("PASS Same recorded input. Both chairs cross the doorway. The home recorded both live runs.",
           flush=True)
 
     stair_input_ticks = 3000

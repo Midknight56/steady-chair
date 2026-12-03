@@ -25,7 +25,7 @@ every 0.2 seconds.
 | Clip | Kind | What it shows |
 | --- | --- | --- |
 | `01-home` | Live | The home recorder runs in live mode. It records the chair crossing the doorway under the QNX controller with fixed low pass. |
-| `02-door` | Card | Two paths from the same input. Each path comes from a separate QNX run. One uses no filter and one uses fixed low pass. |
+| `02-door` | Live | Two live home takes side by side, from two fresh guests and the same recorded hand: no filter on the left, fixed low pass on the right. Below each, the sideways shake measured from that take's own live path. |
 | `03-stair` | Live | The same home recorder and a fresh guest. The chair moves, then stops at the stairs while forward is still held. The drive state confirms the brake and the reason for the stop. |
 | `04-clinic` | Live | A hidden browser records the clinic on the host. It sees the stair stop from the guest and runs the fit on the same tremor recording. It selects Travel, opens the review and saves the approved settings. |
 | `05-numbers` | Card | Wobble in the 815 mm doorway and falls in 10,000 stair and kerb approaches. |
@@ -34,8 +34,8 @@ every 0.2 seconds.
 The home and chair are simulated. The 3D recorder takes in the world
 positions from the running controller, then writes each frame to a movie
 on the private desktop. Both doorway drives cross the one metre opening.
-The card magnifies short sideways motion by the same amount for each trail.
-Its wobble labels come from the separate [815 mm bench](../src/filter/t4-doorway-after.txt).
+
+The 815 mm doorway numbers are in the separate [815 mm bench](../src/filter/t4-doorway-after.txt).
 The [guard figures](../src/guard/t5-after.txt) and
 [fresh starts](../evidence/gate-3-runs.md) come from the saved runs.
 
