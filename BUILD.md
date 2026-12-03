@@ -40,7 +40,7 @@ bash tests/target/s0_skeleton.sh
 bash scripts/gate.sh
 ```
 
-The gate runs eight rows: S0 and T1 to T7. Each row that needs QNX starts its own fresh machine. T4 downloads the PhysioNet tremor archive (about 3.7 MB) and checks it against its published SHA256 list. The gate writes its table to `evidence/gate-<time>.md`. It exits 0 only when all eight rows pass, and 1 when any row is red. S0 on its own exits 0 when the sample and brake checks pass.
+The gate runs ten rows, in this order: S0, T1, T2, T3, T4, T5, T5 load, T6, T7 and T8. T5 load counts falls and stop reasons while busy loops hold the processors; T8 checks that the start script holds the brake until the guard runs. Each row that needs QNX starts its own fresh machine. T4 downloads the PhysioNet tremor archive (about 3.7 MB) and checks it against its published SHA256 list. The gate writes its table to `evidence/gate-<time>.md`. It exits 0 only when all ten rows pass, and 1 when any row is red. S0 on its own exits 0 when the sample and brake checks pass.
 
 To skip `tools/qvm`, set `CHAIR_GUEST_BACKEND=qemu`, install `qemu-system-x86_64`, `sshpass`, OpenSSH and `ss`, and enable KVM for the current user. Set `QNX_IMAGE_DIR` to the folder containing `ifs.bin` and the raw `disk-qemu` file. The helper boots a snapshot and uses SSH on local port 2222. It uses the stock guest login. Set `CHAIR_GUEST_PASSWORD` if the image password differs. For a manual boot use `bash scripts/run-qemu.sh "$QNX_IMAGE_DIR"`. Close that machine before running an automated test.
 
