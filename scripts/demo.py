@@ -4,8 +4,10 @@
 
 import argparse
 import json
+import math
 from pathlib import Path
 import re
+import statistics
 import subprocess
 import sys
 
@@ -28,20 +30,24 @@ def main():
     capture.PREFIX = "steady-chair-g2-demo"
     axes = capture.recording(work)
     capture.write_input(work / "tremor.txt", axes[:6000], lambda _: 0.65)
-    door_input = work / "door-input.txt"
+    (work / "door").mkdir()
+    door_input = work / "door" / "input.txt"  # the guest script replays input.txt
     capture.write_input(door_input, axes[:3200], lambda index: 0.85 if 50 < index <= 1100 else 0)
 
     print("1. Doorway: the same recorded hand tremor, no filter, then fixed low pass.", flush=True)
     for index, mode in ((1, "none"), (2, "lowpass")):
         trace, _ = capture.run_course(work, index, f"door-{mode}", "doorway", mode, door_input)
-        wobble = capture.path_wobble([(float(r["x"]), float(r["y"])) for r in trace])
-        shake = 1000 * sum(abs(v) for _, v in wobble) / max(1, len(wobble))
+        # Turn command at the wheels minus its local mean over eleven frames, as in film clip 02.
+        turn = [math.degrees(float(r["applied_turn"])) for r in trace]
+        shake = statistics.fmean(abs(turn[i] - statistics.fmean(turn[i - 5:i + 6]))
+                                 for i in range(5, len(turn) - 5))
         far, hits, _ = summary(trace)
-        print(f"   {mode:8} crossed to x {far:.2f} m, wall contacts {hits}, sideways shake {shake:.1f} mm",
-              flush=True)
+        print(f"   {mode:8} crossed to x {far:.2f} m, wall contacts {hits}, "
+              f"turn shake {shake:.1f} degrees per second", flush=True)
 
     print("2. Stairs: forward held the whole time, adaptive filter on.", flush=True)
-    stair_input = work / "stair-input.txt"
+    (work / "stair").mkdir()
+    stair_input = work / "stair" / "input.txt"
     capture.write_input(stair_input, [0] * 3000, lambda index: 1 if index > 50 else 0)
     trace, status = capture.run_course(work, 3, "stair", "stair", "adaptive", stair_input)
     snapshots = [json.loads(line) for line in status.splitlines() if line.startswith("{")]

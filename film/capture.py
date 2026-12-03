@@ -54,7 +54,15 @@ def guest(name):
     if active.returncode or re.search(rf"^{re.escape(name)}\s+active\b", active.stdout, re.M):
         raise RuntimeError(f"Could not reserve {name}")
     try:
-        require_guest("up", name)
+        deadline = monotonic() + 600
+        while True:
+            # The PC pool is shared: wait up to 10 minutes for a free machine.
+            result = qvm("up", name)
+            if not result.returncode:
+                break
+            if "limit reached" not in (result.stderr + result.stdout) or monotonic() > deadline:
+                require_guest("up", name)
+            sleep(10)
         yield
     finally:
         require_guest("down", name)
