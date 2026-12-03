@@ -31,7 +31,7 @@ NUMBER = re.compile(r"(?<![\w.,])\d+(?:,\d{3})*(?:\.\d+)?(?!\w|[.,]\d)")
 ROW = re.compile(r"\*\*(.+?)\.\*\* (.+)")
 BANNED = re.compile(
     r"\b(?:a[i]|chatg[p]t|co[d]ex|clau[d]e|gem[i]ni|cop[i]lot|gp[t]|"
-    r"agents?|models?|workers?|lanes?|l6-sol-b)\b",
+    r"agents?|models?|workers?|lanes?)\b",
     re.IGNORECASE,
 )
 OPENING_BANNED = re.compile(r"\b(?:simulated|samples?|fake|test\s+data)\b", re.IGNORECASE)

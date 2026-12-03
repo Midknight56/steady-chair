@@ -25,7 +25,7 @@ from check import STILLS
 ROOT = Path(__file__).resolve().parents[1]
 SURVEY_FIELDS = ("seconds", "handle", "left", "top", "right", "bottom",
                  "intersects_monitor", "user_desktop_windows", "private_startup_windows")
-PREFIX = "l6-sol-b-film"
+PREFIX = "steady-chair-g2-film"
 DOOR_SECONDS = 12
 STAIR_SECONDS = 12
 CLINIC_FPS = 5

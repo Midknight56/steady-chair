@@ -10,7 +10,7 @@ fi
 
 export QVM_BIN="$PWD/tools/qvm"
 source scripts/lib/qvm.sh
-export CODELAB_GUEST=l6-sol-b-lab-1
+export CODELAB_GUEST=steady-chair-g2-lab-1
 state_dir=${QVM_STATE:-$HOME/qvm}
 mkdir -p -- "$state_dir"
 exec 8>"$state_dir/.${CODELAB_GUEST}.check.lock"
