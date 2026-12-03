@@ -2,6 +2,7 @@
 set -eu
 
 trials=$1
+trace=${2:-}
 trial_pids= trial_launchers= busy_pids= busy_launchers=
 
 stop_processes() {
@@ -72,6 +73,9 @@ while [ "$cpu" -lt "$cpus" ]; do
     start_on busy "busy-$cpu" 'busy ready' -C "$cpu" -p 20r sh -c "$busy"
     kill -STOP "$pid"
     ./chair-guard-load priority "$pid" 20
+    if [ "$trace" = film ]; then
+        printf 'Core %s busy loop priority 20\n' "$cpu"
+    fi
     cpu=$((cpu + 1))
 done
 
@@ -102,7 +106,11 @@ run_arm() {
         guard=$pid
         result=0
         # PID lists contain only numeric IDs. Pass each load process as an argument.
-        on -p 30r ./chair-guard-load approach "$guard" "$filter" "$drive" \
+        command=approach
+        if [ "$trace" = film ] && [ "$done_count" -eq 0 ] && [ "$drive_binary" = drive-t5 ]; then
+            command=approach-film
+        fi
+        on -p 30r ./chair-guard-load "$command" "$guard" "$filter" "$drive" \
             "$world" "$priority" "$speed" $busy_pids || result=$?
         kill -STOP $busy_pids
         case "$result" in
@@ -120,6 +128,10 @@ run_arm() {
         done
         stop_trials
         done_count=$((done_count + 1))
+        if [ "$trace" = film ] && [ "$drive_binary" = drive-t5 ]; then
+            printf 'Counts %s %s %s %s %s %s\n' \
+                "$priority" "$done_count" "$trials" "$falls" "$guard_stops" "$drive_stops"
+        fi
     done <approaches
     [ "$done_count" -eq "$trials" ]
 }

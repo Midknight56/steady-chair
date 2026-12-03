@@ -4,6 +4,7 @@ Run from the project folder in PowerShell.
 
 ```powershell
 wsl.exe -d Ubuntu-24.04 -- bash -lc 'bash film/make.sh'
+wsl.exe -d Ubuntu-24.04 -- bash -lc 'bash film/make.sh refresh'
 wsl.exe -d Ubuntu-24.04 -- bash -lc 'bash film/make.sh check'
 ```
 
@@ -15,8 +16,10 @@ Set `CHAIR_FILM_WINDOWS_PYTHON` if Windows Python is not on the WSL path.
 Set `CHAIR_FILM_BROWSER_PYTHON` to reuse a Python environment with Playwright.
 Set `CHAIR_FILM_BROWSER` to use an installed headless browser.
 
-The build uses a fresh QNX guest for each drive. It stops each one after
-capture. The home listens on local UDP port 14106. Its own movie writer
+The full build uses a fresh QNX guest for each drive. `refresh` reuses the
+first four recorded clips and takes a fresh guest recording for clips 05
+and 06. Both modes stop each guest after capture. The home listens on
+local UDP port 14106. Its own movie writer
 uses a private Windows desktop that never opens on the user's screens.
 The film crops the top banner out of the home footage. It keeps the view
 and readouts from the original recording. The survey checks the windows
@@ -28,8 +31,8 @@ every 0.2 seconds.
 | `02-door` | Live | Two live home takes side by side, from two fresh guests and the same recorded hand: no filter on the left, fixed low pass on the right. Below each, the shake in the turn command that reached the wheels, measured from that take's own live rows. |
 | `03-stair` | Live | The same home recorder and a fresh guest. The chair moves, then stops at the stairs while forward is still held. The drive state confirms the brake and the reason for the stop. |
 | `04-clinic` | Live | A hidden browser records the clinic on the host. It sees the stair stop from the guest and runs the fit on the same tremor recording. It selects Travel, opens the review and saves the approved settings. |
-| `05-numbers` | Live | The home recorder and a fresh guest at the kerb: the chair moves, then the guard stops it at the edge while forward is held. Under it, the guard result from the [10,000 approach run](../src/guard/t5-after.txt): 0 falls with the guard, 10,000 falls with a 0.4 m/s speed cap alone. |
-| `06-gate` | Live | The terminal of a real `bash scripts/gate.sh` run, recorded during the film build on the same source, replayed faster (the clip says how much). It ends on the table and "Red: 0 of 8". The table is saved as `gate-run.md` beside the clips. |
+| `05-priority` | Live | The load row records wheel motion and the brake on the first approach at each guard priority. The remaining approaches advance the counts. The policy row records the filter's refused priority request. The source recordings are `priority-load.txt` and `priority-policy.txt` beside the clips. |
+| `06-gate` | Live | The same `bash scripts/gate.sh` run, sped up. The film follows its progress and ends with S0, T1 through T8 and T5 load. The terminal result is saved as `gate-run.md` beside the clips. |
 
 The home and chair are simulated. The 3D recorder takes in the world
 positions from the running controller, then writes each frame to a movie

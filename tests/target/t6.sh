@@ -27,6 +27,9 @@ for fault in policy sensors filter input; do
         result=1
     fi
     guest_down
+    if [[ $fault == policy && -n ${CHAIR_FILM_POLICY_TRACE:-} ]]; then
+        printf '%s\n' "$report" >"$CHAIR_FILM_POLICY_TRACE"
+    fi
     printf '%s\n' "$report"
 done
 if (( result != 0 )); then

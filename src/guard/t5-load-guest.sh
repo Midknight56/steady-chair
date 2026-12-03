@@ -3,8 +3,8 @@ set -euo pipefail
 cd "$(dirname "$0")/../.."
 : "${CHAIR_GUEST_NAME:?Set CHAIR_GUEST_NAME to steady-chair-g5-<N>}"
 trials=${1:-100}
-if [[ ! $CHAIR_GUEST_NAME =~ ^steady-chair-g5-[0-9]+$ ]]; then
-    echo 'Guest name must match steady-chair-g5-<N>' >&2
+if [[ ! $CHAIR_GUEST_NAME =~ ^steady-chair-g(5|11)-[0-9]+$ ]]; then
+    echo 'Guest name must match steady-chair-g5-<N> or steady-chair-g11-<N>' >&2
     exit 2
 fi
 if [[ ! $trials =~ ^[1-9][0-9]{0,2}$ ]] || (( trials % 2 || $# > 1 )); then
@@ -44,4 +44,8 @@ guest_up
 dir=/tmp/chair-guard-t5-load
 guest_run "mkdir -p $dir"
 guest_put "${bins[@]}" src/guard/run-t5-load.sh "$dir"
-guest_root "cd $dir && on -p 45r sh run-t5-load.sh $trials"
+if [[ -n ${CHAIR_FILM_LOAD_TRACE:-} ]]; then
+    guest_root "cd $dir && on -p 45r sh run-t5-load.sh $trials film" | tee "$CHAIR_FILM_LOAD_TRACE"
+else
+    guest_root "cd $dir && on -p 45r sh run-t5-load.sh $trials"
+fi

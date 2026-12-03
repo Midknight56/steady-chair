@@ -118,7 +118,7 @@ static void wait_ready(const char *marker, const char *path, pid_t pid)
 }
 
 static int approach(pid_t guard, pid_t filter, pid_t drive, pid_t world_pid,
-                    int priority, float speed, char **busy)
+                    int priority, float speed, char **busy, bool trace)
 {
     expect_priority(guard, priority);
     expect_priority(filter, 20);
@@ -167,6 +167,9 @@ static int approach(pid_t guard, pid_t filter, pid_t drive, pid_t world_pid,
             }
             loaded = true;
         }
+        if (trace && loaded && state.sensors.seq != last_tick)
+            printf("Wheels %d %u %.4f %.4f %u\n", priority, state.sensors.seq,
+                   state.sensors.left_mps, state.sensors.right_mps, state.braked);
         if (!loaded || !state.braked ||
                 (state.reason != CHAIR_REASON_DROP_AHEAD &&
                  state.reason != CHAIR_T5_REASON_GUARD_LOST)) {
@@ -207,7 +210,9 @@ int main(int argc, char **argv)
         wait_ready(argv[2], argv[3], atoi(argv[4]));
         return 0;
     }
-    REQUIRE(argc >= 9 && strcmp(argv[1], "approach") == 0);
+    REQUIRE(argc >= 9);
+    bool trace = strcmp(argv[1], "approach-film") == 0;
+    REQUIRE(trace || strcmp(argv[1], "approach") == 0);
     return approach(atoi(argv[2]), atoi(argv[3]), atoi(argv[4]), atoi(argv[5]),
-                    atoi(argv[6]), strtof(argv[7], NULL), argv + 8);
+                    atoi(argv[6]), strtof(argv[7], NULL), argv + 8, trace);
 }

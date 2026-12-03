@@ -23,7 +23,7 @@ Hand tremor can make a power wheelchair joystick hard to hold steady. Steady Cha
 
 The clinic page shows how much the steering shakes at each frequency. The clinician picks a Room or Travel profile, reviews the suggested settings and approves them. The controller loads the approved settings and rejects invalid files. [Clinic page](../../src/clinic/clinic.py) [Settings checks](../../src/filter/t4-settings-after.txt)
 
-The film shows the chair crossing a doorway, stopping at the stairs and at the kerb while forward input is held, and a real gate run ending on "Red: 0 of 8". [Demo checks](../../evidence/film/live-checks.txt)
+The film shows the chair crossing a doorway, stopping at the stairs while forward input is held, and braking with both QNX cores busy. It ends with ten passing checks. [Film checks](../../evidence/film/live-checks.txt)
 
 ## How it was built
 
@@ -71,5 +71,5 @@ A fixed rate control loop with a safety veto on QNX. [`codelab/markdown/fixed-ra
 - 0:12 Same shaky hand. Steadier path through the door.
 - 0:21 The guard stops the chair before the stairs.
 - 0:33 The clinician fits and approves the settings.
-- 0:57 The guard stops at the kerb. 0 falls in 10,000 approaches.
-- 1:08 Every check passes on a fresh start.
+- 0:57 Under load, the guard stops the chair. At lower priority, the drive takes over.
+- 1:08 All ten checks pass in the recorded run.
