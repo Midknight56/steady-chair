@@ -1,6 +1,6 @@
 # Sources for the numbers in the README
 
-Each file here is a saved copy of a source page, with its URL on the first line. Fetched 3 Dec 2026.
+Each source file holds a saved page or excerpt, with its URL on the first line. Fetched 3 Dec 2026.
 
 | Number used | Source | Saved copy |
 | --- | --- | --- |
@@ -10,6 +10,9 @@ Each file here is a saved copy of a source page, with its URL on the first line.
 | Adaptive tremor filter gave no gain in a virtual wheelchair driving task. Quote: "Although the WFLC filter did not improve driving performance in this study, the IJ without a filter yielded better results than the conventional MSJ" | Dicianno and others, J Rehabil Res Dev 2009;46(2):269-75, pilot study, abstract. https://pubmed.ncbi.nlm.nih.gov/19533540/ | [dicianno-2009-abstract.txt](dicianno-2009-abstract.txt) |
 | 815 mm minimum clear width of a door | 2010 ADA Standards, section 404.2.3. https://www.access-board.gov/ada/chapter/ch04/ | [ada-404-2-3.txt](ada-404-2-3.txt) |
 | Passes per 100 at 815 mm, Travel against Room | Our own host replay | [t4-door-profile-after.txt](../../src/filter/t4-door-profile-after.txt) |
+| 2.0 m/s world speed equals the higher nominal speed of 7.2 km/h | Ottobock 490E163 user manual, page 48. “7.2 km/h (4.4 mph)” | [Speed](ottobock-490e163-speed.txt) |
+| 1.66 m/s² assumed braking, rounded down from about 1.67 m/s² | Ottobock 490E163 user manual, page 48. “At 7.2 km/h (4.4 mph): 1,200 mm (47.2") – on level surfaces” | [Braking](ottobock-490e163-braking.txt) |
+| 5 mm spread for the simulated drop range error | STMicroelectronics VL53L1X data sheet, page 10, Figure 6. “STDEV (1 sigma) = 5 mm” | [Sensor repeatability](st-vl53l1x-noise.txt) |
 
 Not used: the same survey team's 2016 conference poster reports a share of users who named hand or upper limb tremor as affecting their control. Its host answered HTTP 403 behind a bot check to every automated fetch on 3 Dec 2026 and no archived copy exists, so the figure was not read and is not quoted. No source read gives the share of power wheelchair users who have tremor directly; the two rows above are a survey of one service and a review of tremor in its largest diagnosis.
 

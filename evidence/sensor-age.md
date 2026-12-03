@@ -3,7 +3,7 @@
 [Sweep results](../src/guard/t5-age-after.txt) · [Plot](sensor-age.svg)
 
 At a fixed 40 ms delay, 50 ms was the smallest limit tested that let all
-10,000 approaches reach 1.0 m from the edge. It had zero falls and 462
+10,000 approaches reach 1.0 m from the edge. It had zero falls and 377
 approaches with a false stop. Limits from 60 to 100 ms tied at that delay.
 With the shipped 50 ms limit, readings 50 ms old or older stopped every
 approach before it reached 1.0 m. The 40 ms case is close to the 42.6 ms

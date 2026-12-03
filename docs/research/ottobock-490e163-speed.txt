@@ -1,0 +1,9 @@
+https://spa-prod-commerce.cep.ottobock.com/medias/4764594.pdf?attachment=true&context=bWFzdGVyfHJvb3R8MjIxMTM4MDl8YXBwbGljYXRpb24vcGRmfGgzYi9oZmMvOTQ1Mzc3NjQwNDUxMC5wZGZ8ZTA2MDhhODAyMTEwNmI0ZWNlMjNiNDA1ZjNhMTExODg0ODhkNTlhNWQ1NjdiYzdlNjc5NmIyZDdjZGNiODdhMQ#page=48
+Ottobock 490E163 instructions for use, page 48, Driving data (excerpt)
+
+Speed*
+See nameplate for precise information: 6 km/h (3.7 mph); 7.2 km/h (4.4 mph)
+
+The manual allows a 10% deviation either way. The simulated world caps forward speed
+at 2.0 m/s, which equals the higher nominal speed of 7.2 km/h. This cap exceeds
+the lower nominal speed and matches the higher one.
