@@ -10,6 +10,7 @@ import re
 import statistics
 import subprocess
 import sys
+import urllib.request
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "film"))
@@ -25,6 +26,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("work", type=Path)
     parser.add_argument("--no-clinic", action="store_true")
+    parser.add_argument("--clinic-seconds", type=int, default=0,
+                        help="stop the clinic after this many seconds (0: run until Ctrl+C)")
     args = parser.parse_args()
     work = args.work
     capture.PREFIX = "steady-chair-g2-demo"
@@ -71,8 +74,14 @@ def main():
             server.terminate()
             sys.exit("FAIL demo: the clinic did not start")
         print(f"   Open the clinic: {address}  (Ctrl+C to stop)", flush=True)
+        with urllib.request.urlopen(address, timeout=5) as response:
+            page = response.read()
+            print(f"   The clinic page answered HTTP {response.status} with {len(page):,} bytes.", flush=True)
         try:
-            server.wait()
+            server.wait(timeout=args.clinic_seconds or None)
+        except subprocess.TimeoutExpired:
+            print(f"   Stopped the clinic after {args.clinic_seconds} s.", flush=True)
+            server.terminate()
         except KeyboardInterrupt:
             server.terminate()
 
