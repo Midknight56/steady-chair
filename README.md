@@ -36,6 +36,7 @@ The gate starts a fresh QNX test machine for each test, stops it after, and writ
 | Guard: 0 falls in 10,000 approaches, 10,000 falls with the guard off | `src/guard/t5-after.txt` |
 | Our drive device brakes when commands stop (QEMU) | `evidence/brake-on-silence.md` |
 | Guard against a speed cap: falls and time to the edge, same paths and time | `src/guard/t5-after.txt` |
+| Sensor age: falls, false stops and time to the edge | [Host sweep](evidence/sensor-age.md) |
 | Door profile: passes per 100 at 815 mm | `src/filter/t4-door-profile-after.txt` |
 | Frozen sensors, a killed filter and a killed input all brake the chair | `tests/target/t6-after.txt` |
 | The filter's account can drive but is refused on the guard path | `tests/target/t6-after.txt` |
@@ -52,7 +53,7 @@ The gate starts a fresh QNX test machine for each test, stops it after, and writ
 - The filters cut wobble. They do not cut wall hits in any useful way: at 815 mm, 4,396 hits with no filter, 4,410 low pass, 4,377 adaptive. In the door replay they do not raise passes either; the gain there comes from the slower Room profile, and it costs time (9.92 s to pass against 5.17 s).
 - The door replay uses a simple driver model (0.3 s reaction, steering toward the centre of the gap), not real drivers.
 - When the input process dies, the drive reports that the filter link was lost, because it watches one link. The chair still brakes.
-- A sensor reading older than 50 ms stops the chair. In our own setup the simulated sensors reach the chair over the emulator's network, and with many test machines on one PC that feed sometimes arrived late, so the chair stopped with no hazard in front of it. It never rolls on old data.
+- The guard stops the chair when its estimate of sensor age reaches 50 ms. Late updates on a busy emulator can stop the chair on a clear path. In the [host sweep](evidence/sensor-age.md) with readings delayed by 40 ms, 50 ms was the smallest limit tested that let all 10,000 approaches reach 1 m from the edge. There were 462 false stops and zero falls. Limits from 60 to 100 ms gave the same result at that delay.
 
 Source data: [PhysioNet tremordb 1.0.0](https://physionet.org/content/tremordb/1.0.0/) · [Licence](https://physionet.org/content/tremordb/view-license/1.0.0/)
 

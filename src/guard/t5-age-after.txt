@@ -1,0 +1,30 @@
+Command: build/host/chair-guard-t5 --sensor-age
+Each row uses the same 10000 stair and kerb approaches and 11 s limit as T5.
+False stop: a stop blocks a motion request when fresh data shows no edge within the guard's stop distance.
+Each approach counts at most once. Mean time uses only approaches that reached 1.0 m.
+
+Delay sweep with the shipped 50 ms limit
+Delay (ms)	Falls	False stops	Reached 1.0 m	Mean time (s)
+0	0	0	10000	1.73
+10	0	130	10000	1.72
+20	0	247	10000	1.71
+30	0	365	10000	1.70
+40	0	462	10000	1.69
+50	0	10000	0	n/a
+60	0	10000	0	n/a
+70	0	10000	0	n/a
+80	0	10000	0	n/a
+90	0	10000	0	n/a
+100	0	10000	0	n/a
+
+Limit sweep with a fixed 40 ms delay
+Limit (ms)	Falls	False stops	Reached 1.0 m	Mean time (s)
+20	0	10000	0	n/a
+30	0	10000	0	n/a
+40	0	10000	0	n/a
+50	0	462	10000	1.69
+60	0	462	10000	1.69
+70	0	462	10000	1.69
+80	0	462	10000	1.69
+90	0	462	10000	1.69
+100	0	462	10000	1.69
