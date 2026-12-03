@@ -1,0 +1,49 @@
+#!/bin/sh
+# Copyright 2026 Adrian Ferguson
+# SPDX-License-Identifier: Apache-2.0
+# Start script for the chair stack, run from the image at boot.
+# The drive starts braked and stays braked until the guard sends its first report.
+# Usage: sh steady-chair.rc [all|base|guard] [world course]
+#   all    start everything (the boot path)
+#   base   start the sensor feed, the drive and the filter only
+#   guard  start the guard, after base
+set -eu
+cd "$(dirname "$0")"
+stage=${1:-all}
+course=${2:-stub}
+
+wait_line() {
+    i=0
+    until grep -Fx "$1" "$2" >/dev/null 2>&1; do
+        i=$((i + 1))
+        [ "$i" -lt 20 ] || { echo "steady-chair.rc: no '$1' in $2" >&2; cat "$2" >&2; exit 1; }
+        sleep 1
+    done
+}
+
+start_base() {
+    # Stand in for the chair's sensor board: the world feed.
+    ./chair-world-stub 127.0.0.1 "$course" >world.out 2>&1 &
+    echo $! >world.pid
+    wait_line 'world ready' world.out
+    sh launch.sh drive >drive.out 2>&1 &
+    echo $! >drive.pid
+    wait_line 'drive ready' drive.out
+    sh launch.sh filter >filter.out 2>&1 &
+    echo $! >filter.pid
+    wait_line 'filter ready' filter.out
+}
+
+start_guard() {
+    sh launch.sh guard >guard.out 2>&1 &
+    echo $! >guard.pid
+    wait_line 'guard ready' guard.out
+}
+
+case "$stage" in
+    all) start_base; start_guard ;;
+    base) start_base ;;
+    guard) start_guard ;;
+    *) echo 'usage: sh steady-chair.rc [all|base|guard] [course]' >&2; exit 2 ;;
+esac
+echo "steady-chair.rc: $stage started"

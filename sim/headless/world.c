@@ -296,6 +296,33 @@ int chair_world_step(chair_world_t *world, const chair_step_t *step)
 }
 
 chair_sensors_t chair_world_sensors(const chair_world_t *world) { return world->sensors; }
+
+static double drop_uniform(uint32_t *seed)
+{
+    *seed ^= *seed << 13;
+    *seed ^= *seed >> 17;
+    *seed ^= *seed << 5;
+    return (*seed + 0.5) / (UINT32_MAX + 1.0);
+}
+
+void chair_world_sample_noisy_drops(const chair_world_t *world, unsigned drop_percent,
+                                  uint32_t *seed, chair_sensors_t *sample)
+{
+    const double miss = drop_uniform(seed);
+    const double radius_draw = drop_uniform(seed);
+    const double angle_draw = drop_uniform(seed);
+    if (miss < drop_percent / 100.0)
+        return;
+
+    /* Box-Muller gives independent Gaussian errors for the two corners.
+     * docs/research/st-vl53l1x-noise.txt gives the 5 mm standard deviation. */
+    const double magnitude = 0.005 * sqrt(-2.0 * log(radius_draw));
+    const double phase = 6.2831853071795864769 * angle_draw;
+    *sample = chair_world_sensors(world);
+    sample->drop_left_m = (float)clamp(sample->drop_left_m + magnitude * cos(phase), 0, clear_range);
+    sample->drop_right_m = (float)clamp(sample->drop_right_m + magnitude * sin(phase), 0, clear_range);
+}
+
 chair_pose_t chair_world_pose(const chair_world_t *world) { return world->pose; }
 uint32_t chair_world_wall_hits(const chair_world_t *world) { return world->wall_hits; }
 uint32_t chair_world_falls(const chair_world_t *world) { return world->falls; }

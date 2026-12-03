@@ -1,0 +1,12 @@
+https://www.st.com/resource/en/datasheet/vl53l1x.pdf#page=10
+STMicroelectronics VL53L1X data sheet, DS12385 Rev 8, page 10, Figure 6 (excerpt)
+
+STDEV (1 sigma) = 5 mm
+
+The figure shows this repeatability for the 33 ms timing setting with a grey
+target in the dark. The replay borrows the 5 mm spread for an independent
+Gaussian error on each corner range. It bounds the resulting ranges to the
+world's valid range. The replay keeps its own clock and uses a 5% or 20%
+chance of missing an entire sensor update, as specified by the test brief.
+A miss keeps both range values, the other fields, the sequence and the time
+of the last sample so the guard can detect old data.
