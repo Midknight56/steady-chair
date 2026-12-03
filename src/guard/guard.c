@@ -4,8 +4,10 @@
 #include <math.h>
 
 static const double reaction_s = 0.10;
-static const double brake_mps2 = 2.0;
+/* Level braking distance, rounded toward weaker braking: docs/research/ottobock-490e163-braking.txt. */
+static const double brake_mps2 = 1.66;
 static const double margin_m = 0.18;
+/* Nominal top speed for the simulated chair: docs/research/ottobock-490e163-speed.txt. */
 static const double world_speed_mps = 2.0;
 static const float tilt_limit_rad = 0.30f;
 

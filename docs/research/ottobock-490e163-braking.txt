@@ -1,0 +1,13 @@
+https://spa-prod-commerce.cep.ottobock.com/medias/4764594.pdf?attachment=true&context=bWFzdGVyfHJvb3R8MjIxMTM4MDl8YXBwbGljYXRpb24vcGRmfGgzYi9oZmMvOTQ1Mzc3NjQwNDUxMC5wZGZ8ZTA2MDhhODAyMTEwNmI0ZWNlMjNiNDA1ZjNhMTExODg0ODhkNTlhNWQ1NjdiYzdlNjc5NmIyZDdjZGNiODdhMQ#page=48
+Ottobock 490E163 instructions for use, page 48, Driving data (excerpt)
+
+Braking distance (according to DIN EN 12184:2014)
+At 7.2 km/h (4.4 mph): 1,200 mm (47.2") – on level surfaces
+
+At 2.0 m/s, a 1.2 m braking distance implies about 1.67 m/s² of equivalent
+constant deceleration (speed squared divided by twice the distance). The old
+2.0 m/s² value allowed only 1.0 m for braking itself. The guard now uses
+1.66 m/s², which allows about 1.205 m before adding reaction time and margin.
+The manual says the distance can grow with load, tyres, weather and surface.
+The replay world applies stops immediately. The manual informs the guard's
+distance estimate, and the replay measures stops in the simulated world.

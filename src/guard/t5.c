@@ -58,12 +58,14 @@ static chair_veto_t delayed_veto(chair_guard_t *guard, chair_state_t state,
 }
 
 /* cap_mps > 0 is the competing baseline: no guard, the chair's speed capped instead. */
-static approach_results_t approaches(bool enabled, float cap_mps, const age_case_t *age)
+static approach_results_t approaches(bool enabled, float cap_mps, const age_case_t *age,
+                                     unsigned drop_percent)
 {
     approach_results_t totals = {0};
     const unsigned warmup = age ? AGE_WARMUP_STEPS : 0;
     const unsigned delay = age ? age->delay_ms * NS_PER_MS / CHAIR_STEP_NS : 0;
     uint32_t seed = UINT32_C(0x57386f21);
+    uint32_t sensor_seed = UINT32_C(0x92c71a4b);
     for (unsigned trial = 0; trial < TRIALS; ++trial) {
         unsigned course = trial % 2;
         uint32_t world_seed = draw(&seed);
@@ -111,7 +113,10 @@ static approach_results_t approaches(bool enabled, float cap_mps, const age_case
             }
             if (chair_world_step(world, &step))
                 exit(2);
-            state.sensors = chair_world_sensors(world);
+            if (drop_percent)
+                chair_world_sample_noisy_drops(world, drop_percent, &sensor_seed, &state.sensors);
+            else
+                state.sensors = chair_world_sensors(world);
             state.applied = step.applied;
             if (age)
                 history[tick % AGE_WARMUP_STEPS] = state.sensors;
@@ -267,11 +272,11 @@ static void missed_polls(void)
 
 static int run_t5(void)
 {
-    approach_results_t off = approaches(false, 0, NULL);
+    approach_results_t off = approaches(false, 0, NULL, 0);
     printf("T5 guard off: %u stair falls, %u kerb falls in %u approaches\n",
            off.falls[0], off.falls[1], TRIALS);
     fflush(stdout);
-    approach_results_t on = approaches(true, 0, NULL);
+    approach_results_t on = approaches(true, 0, NULL, 0);
     printf("T5 guard on: %u stair falls, %u kerb falls, %u stops held in %u approaches\n",
            on.falls[0], on.falls[1], on.held[0] + on.held[1], TRIALS);
     fflush(stdout);
@@ -284,7 +289,7 @@ static int run_t5(void)
     approach_results_t arms[4];
     arms[0] = on;
     for (unsigned i = 0; i < 3; ++i)
-        arms[i + 1] = approaches(false, caps[i], NULL);
+        arms[i + 1] = approaches(false, caps[i], NULL, 0);
     for (unsigned i = 0; i < 4; ++i) {
         const approach_results_t *a = &arms[i];
         const unsigned near = a->near[0] + a->near[1];
@@ -313,9 +318,23 @@ static int run_t5(void)
 }
 
 #if !defined(__QNXNTO__) && !defined(CHAIR_T5_BEFORE)
+static int run_noisy(void)
+{
+    static const unsigned losses[] = {5, 20};
+    bool fell = false;
+    for (unsigned i = 0; i < sizeof(losses) / sizeof(losses[0]); ++i) {
+        approach_results_t totals = approaches(true, 0, NULL, losses[i]);
+        unsigned falls = totals.falls[0] + totals.falls[1];
+        printf("T5 noisy (%u%% missed updates): %u falls, %u stops held in %u approaches\n",
+               losses[i], falls, totals.held[0] + totals.held[1], TRIALS);
+        fell |= falls != 0;
+    }
+    return fell ? 1 : 0;
+}
+
 static void print_age_row(unsigned value, age_case_t age)
 {
-    approach_results_t totals = approaches(true, 0, &age);
+    approach_results_t totals = approaches(true, 0, &age, 0);
     unsigned near = totals.near[0] + totals.near[1];
     printf("%u\t%u\t%u\t%u\t", value, totals.falls[0] + totals.falls[1],
            totals.false_stops, near);
@@ -334,12 +353,12 @@ static int run_long_cap(void)
     max_steps = LONG_STEPS;
     printf("T5 long: the same %u stair and kerb paths, %u s per approach\n", TRIALS,
            (unsigned)(LONG_STEPS * CHAIR_STEP_NS / UINT64_C(1000000000)));
-    approach_results_t on = approaches(true, 0, NULL);
+    approach_results_t on = approaches(true, 0, NULL, 0);
     printf("T5 long guard, no cap: %u falls, %u stops held\n", on.falls[0] + on.falls[1],
            on.held[0] + on.held[1]);
     fflush(stdout);
     for (unsigned i = 0; i < 3; ++i) {
-        approach_results_t a = approaches(false, caps[i], NULL);
+        approach_results_t a = approaches(false, caps[i], NULL, 0);
         printf("T5 long cap %.1f m/s, no guard: %u falls\n", (double)caps[i], a.falls[0] + a.falls[1]);
         fflush(stdout);
     }
@@ -374,7 +393,9 @@ int main(int argc, char **argv)
         return run_age_sweep();
     if (argc == 2 && strcmp(argv[1], "--long-cap") == 0)
         return run_long_cap();
-    fputs("Usage: chair-guard-t5 [--sensor-age | --long-cap]\n", stderr);
+    if (argc == 2 && strcmp(argv[1], "--noisy") == 0)
+        return run_noisy();
+    fputs("Usage: chair-guard-t5 [--sensor-age | --long-cap | --noisy]\n", stderr);
     return 2;
 }
 #else
