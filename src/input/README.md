@@ -15,7 +15,9 @@ Start the drive before the guard and filter. Wait for the filter to be ready
 before starting input. Drive and guard use user ID 0 and group ID 1803. Filter
 and input use user and group ID 1803. The group can open the drive device.
 Only the device owner can open the guard path. The launcher gives the filter
-permission to register its public message channel.
+permission to register its public message channel. It starts the filter at
+priority 20, locks its priority range at 1 through 20 and locks out signals
+to the guard. The T6 probe uses the same launcher rules.
 
 The default is Adaptive Fourier with 4 to 8 Hz and a learning gain of 0.8.
 Use `none` or `lowpass` to select the other modes. The fixed filter

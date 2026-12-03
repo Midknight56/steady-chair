@@ -25,7 +25,13 @@ the group and gets a permission refusal on the guard device.
 
 ## T6
 
-Each case starts a fresh guest and waits for the simulated chair to move and
+The policy case uses the same launcher rules as the filter. Before the guard
+opens its device, the probe checks that the filter account can open the drive
+and gets a permission refusal on the guard path. With the guard running, the
+probe sets its priority to 20, checks that 21 is refused, and tries to stop and
+terminate the guard. Both signals must be refused and the guard must stay up.
+
+Each brake case starts a fresh guest and waits for the simulated chair to move and
 turn. The drive state must show a brake, zero speed, zero turn and zero command
 lifetime. The world log must show a later zero wheel step with the same command
 sequence.
