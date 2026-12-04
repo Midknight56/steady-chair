@@ -19,7 +19,9 @@ from capture import CLINIC_FPS, path_wobble
 from check import CLIPS, STILLS, TIMING_NOTE, captions, frame, gate_report, media, probe
 
 
-WIDTH, HEIGHT, RATE = 1280, 720, 25
+# Every scene is drawn on a 1280 by 720 plan and rendered at S times that: 1920 by 1080.
+S = 1.5
+WIDTH, HEIGHT, RATE = 1920, 1080, 25
 DOOR_CARD_SECONDS = 9
 PRIORITY_SECONDS = 11
 GATE_SECONDS = 12
@@ -46,13 +48,45 @@ def font(size, bold):
     return ImageFont.truetype(str(FONT_DIR / face), size)
 
 
+class Scaled:
+    """Draw with plan coordinates (1280 by 720) on the full size picture."""
+
+    def __init__(self, draw):
+        self.draw = draw
+
+    @staticmethod
+    def points(value):
+        if isinstance(value, (int, float)):
+            return value * S
+        return [Scaled.points(item) for item in value]
+
+    @staticmethod
+    def stroke(width):
+        return max(1, round(width * S)) if width else 0
+
+    def rounded_rectangle(self, box, radius=0, fill=None, outline=None, width=1):
+        self.draw.rounded_rectangle(self.points(box), radius * S, fill, outline, self.stroke(width))
+
+    def rectangle(self, box, fill=None, outline=None, width=1):
+        self.draw.rectangle(self.points(box), fill, outline, self.stroke(width))
+
+    def ellipse(self, box, fill=None, outline=None, width=1):
+        self.draw.ellipse(self.points(box), fill, outline, self.stroke(width))
+
+    def polygon(self, xy, fill=None, outline=None):
+        self.draw.polygon(self.points(xy), fill, outline)
+
+    def line(self, xy, fill=None, width=0):
+        self.draw.line(self.points(xy), fill, self.stroke(width))
+
+
 def word(draw, x, y, value, size, color=INK, bold=False, anchor="lt"):
-    draw.text((x, y), value, fill=color, font=font(size, bold), anchor=anchor)
+    draw.draw.text((x * S, y * S), value, fill=color, font=font(round(size * S), bold), anchor=anchor)
 
 
 def canvas(title, detail=None):
     image = Image.new("RGB", (WIDTH, HEIGHT), BG)
-    draw = ImageDraw.Draw(image)
+    draw = Scaled(ImageDraw.Draw(image))
     draw.rectangle((24, 30, 29, 124), fill=SUN)
     word(draw, 44, 34, "Steady Chair", 22, TEAL, True)
     word(draw, 42, 73, title, 50, bold=True)
@@ -427,7 +461,7 @@ def clinic_movie(work, output):
     images = work / "clinic" / "%04d.png"
     media("ffmpeg", "-v", "error", "-y", "-filter_threads", "1",
           "-framerate", CLINIC_FPS, "-i", images,
-          "-vf", "scale=1152:720,pad=1280:720:64:0:color=0xF6F2EA,fps=25",
+          "-vf", "scale=1728:1080,pad=1920:1080:96:0:color=0xF6F2EA,fps=25",
           *ENCODE, output)
 
 
@@ -457,12 +491,12 @@ def door_movie(work, takes, output):
         word(draw, x + 36, top + 26, label, 24, ink, True)
         draw.rectangle((x + 10, top + 64, x + 546, top + 341), outline=GRID, width=2)
         word(draw, x + 24, top + 352, "Shake in the turn command at the wheels, this run", 19, SOFT)
-        number = f"{value:.1f}"
+        number = f"{value:.2f}"
         word(draw, x + 24, top + 374, number, 96, TEAL if winner else INK, True)
         word(draw, x + 24 + font(96, True).getlength(number) + 18, top + 396, "degrees", 28, SOFT)
         word(draw, x + 24 + font(96, True).getlength(number) + 18, top + 430, "per second", 28, SOFT)
     # The plain winner line, between the two cards.
-    for y, text, size, color, bold in ((338, "Low pass", 22, SOFT, True), (366, "shakes", 22, SOFT, False),
+    for y, text, size, color, bold in ((338, "Low pass", 20, SOFT, True), (366, "shakes", 22, SOFT, False),
                                        (398, f"{less:.0f}%", 44, TEAL, True), (452, "less", 22, SOFT, False)):
         word(draw, 640, y, text, size, color, bold, anchor="mt")
     overlay = work / "door-overlay.png"
@@ -470,18 +504,19 @@ def door_movie(work, takes, output):
     media("ffmpeg", "-v", "error", "-y", "-filter_threads", "1",
           "-i", takes / "02-raw/chair.avi", "-i", takes / "01-home/chair.avi", "-i", overlay,
           "-filter_complex",
-          "[0:v]crop=700:356:200:88,scale=532:271,setsar=1[a];"
-          "[1:v]crop=700:356:200:88,scale=532:271,setsar=1[b];"
-          "[2:v][a]overlay=36:" + str(top + 66) + "[c];[c][b]overlay=712:" + str(top + 66) + ",fps=25[v]",
+          f"[0:v]crop=700:356:200:88,scale={round(532 * S)}:{round(271 * S)},setsar=1[a];"
+          f"[1:v]crop=700:356:200:88,scale={round(532 * S)}:{round(271 * S)},setsar=1[b];"
+          f"[2:v][a]overlay={round(36 * S)}:{round((top + 66) * S)}[c];"
+          f"[c][b]overlay={round(712 * S)}:{round((top + 66) * S)},fps=25[v]",
           "-map", "[v]", "-t", DOOR_CARD_SECONDS, *ENCODE, output)
-    print(f"PASS Live doorway takes side by side: turn shake {shake[0]:.1f} deg/s no filter, "
-          f"{shake[1]:.1f} deg/s low pass.", file=sys.stderr, flush=True)
+    print(f"PASS Live doorway takes side by side: turn shake {shake[0]:.4f} deg/s no filter, "
+          f"{shake[1]:.4f} deg/s low pass, {less:.2f}% less.", file=sys.stderr, flush=True)
 
 
 def home_movie(take, output):
     # Crop the top banner. Keep the room, chair and readouts from the movie writer.
     media("ffmpeg", "-v", "error", "-y", "-filter_threads", "1", "-i", take / "chair.avi",
-          "-vf", "crop=960:504:0:36,scale=1280:672,pad=1280:720:0:24:color=0xF6F2EA,setsar=1",
+          "-vf", "crop=960:504:0:36,scale=1920:1008,pad=1920:1080:0:36:color=0xF6F2EA,setsar=1",
           *ENCODE, output)
 
 

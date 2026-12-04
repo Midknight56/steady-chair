@@ -283,7 +283,7 @@ def page(token, bins, drive_report, state, pending, filtered, message):
         after = (f'<div class="plot after" role="img" aria-label="Steering spectrum after the filter, same scale">'
                  f'{bars_html(filtered, amplitude, "filtered")}</div>'
                  f'<div class="ticks"><span>3 Hz</span><span>6 Hz</span><span>9 Hz</span><span>12 Hz</span></div>'
-                 f'<p class="big">{after_peak:.3f}</p><p class="unit">filtered steering at {peak:.1f} Hz</p>' + fit_form)
+                 f'<p class="big">{after_peak:.4f}</p><p class="unit">filtered steering at {peak:.1f} Hz</p>' + fit_form)
         if after_peak < amplitude:
             winner = (f'<p class="winner"><strong>{100 * (1 - after_peak / amplitude):.0f}% less</strong>'
                       f'steering at {peak:.1f} Hz with the {PROFILES[pending.profile][0]} profile</p>')
@@ -348,7 +348,7 @@ summary {{ cursor: pointer; color: var(--blue-ink); font-weight: 600; }}
 <section class="card"><h2>Joystick spectrum</h2>
 <div class="plot" role="img" aria-label="Steering spectrum from 3 to 12 Hz. Peak at {peak:.1f} Hz.">{bars}</div>
 <div class="ticks"><span>3 Hz</span><span>6 Hz</span><span>9 Hz</span><span>12 Hz</span></div>
-<p class="big">{amplitude:.3f}</p><p class="unit">Steering amplitude at {peak:.1f} Hz, of full stick travel.</p></section>
+<p class="big">{amplitude:.4f}</p><p class="unit">Steering amplitude at {peak:.1f} Hz, of full stick travel.</p></section>
 <div class="winner-cell">{winner}</div>
 <section class="card"><h2>After the filter</h2>{after}</section>
 </div>

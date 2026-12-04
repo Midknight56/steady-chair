@@ -312,7 +312,7 @@ def clinic(work):
                 args=["--mute-audio"], env=env,
             )
             try:
-                page = browser.new_page(viewport={"width": 1280, "height": 800})
+                page = browser.new_page(viewport={"width": 1280, "height": 800}, device_scale_factor=1.5)
                 page.goto(address, wait_until="load")
                 profile = page.locator("select[name=profile]")
                 take_clinic(page, frames, 4)
