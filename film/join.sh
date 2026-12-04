@@ -19,7 +19,7 @@ read -r clinic_start clinic_end < <(
         LC_ALL=C awk 'NR <= 3 { start += $1 } { end += $1 } END { if (NR == 4) print start, end }'
 )
 # The saved clinic scrolls to the bottom of the frame. Give its captions a separate strip.
-clinic_strip="[0:v]split[full][inset];[inset]scale=1184:666,pad=1280:720:48:0:color=0x101F29[clinic];"
+clinic_strip="[0:v]split[full][inset];[inset]scale=1184:666,pad=1280:720:48:0:color=0xF6F2EA[clinic];"
 clinic_strip+="[full][clinic]overlay=enable='gte(t,$clinic_start)*lt(t,$clinic_end)'"
 style="FontName=DejaVu Sans,FontSize=11,PrimaryColour=&H00FFFFFF,OutlineColour=&H80000000,BorderStyle=3,Outline=1,Shadow=0,MarginV=3"
 ffmpeg -v error -y -filter_complex_threads 2 -f concat -safe 0 -i "$list" \

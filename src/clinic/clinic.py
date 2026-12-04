@@ -235,22 +235,35 @@ def state_panel(path):
             table(("Input", "Value"), rows))
 
 
+def bars_html(values, top, label):
+    """One bar per frequency bin. The bar height is the amplitude over the shared top value."""
+    return "".join(
+        f'<span title="{hz:.1f} Hz, {value:.3f}" style="height:{100 * value / (top or 1):.2f}%"></span>'
+        for hz, value in values
+    )
+
+
 def page(token, bins, drive_report, state, pending, filtered, message):
     peak, amplitude = max(bins, key=lambda row: row[1])
-    bars = "".join(
-        f'<span title="{hz:.1f} Hz, {value:.3f}" style="height:{100 * value / (amplitude or 1):.2f}%"></span>'
-        for hz, value in bins
-    )
+    bars = bars_html(bins, amplitude, "raw")
     profiles = table(("Profile", "Speed", "Turn", "Acceleration", "Turn acceleration"),
                      ((label, f"{speed:.2f} m/s", f"{turn:.2f} rad/s",
                        f"{accel:.2f} m/s²", f"{turn_accel:.2f} rad/s²")
                       for label, speed, turn, accel, turn_accel in PROFILES.values()))
-    options = "".join(f'<option value="{key}">{values[0]}</option>'
+    chosen = pending.profile if pending is not None and filtered is not None else None
+    options = "".join(f'<option value="{key}"{" selected" if key == chosen else ""}>{values[0]}</option>'
                       for key, values in PROFILES.items())
     token_field = f'<input type="hidden" name="token" value="{token}">'
     review = ""
+    fit_form = f"""<form method="post" action="/propose">{token_field}
+<label>Profile <select name="profile">{options}</select></label>
+<button>Fit and review</button></form>"""
+    after = ('<p class="hint">Choose a profile and press <strong>Fit and review</strong>. '
+             'The filtered result appears here.</p>' + fit_form)
+    winner = '<p class="winner">Press Fit and review to compare.</p>'
     if pending is not None and filtered is not None:
         settings = pending.settings
+        after_peak = dict(filtered)[peak]
         rows = [
             ("Profile", PROFILES[pending.profile][0]), ("Filter", FILTERS[settings["kind"]]),
             ("Low pass cutoff", f'{settings["low_pass_hz"]:g} Hz'),
@@ -261,50 +274,89 @@ def page(token, bins, drive_report, state, pending, filtered, message):
             ("Reading rate", f'{settings["sample_hz"]} Hz'),
             ("Command lifetime", f'{settings["valid_ms"]} ms'),
             ("Raw steering amplitude at peak", f"{amplitude:.3f}"),
-            ("Filtered steering amplitude at peak", f"{dict(filtered)[peak]:.3f}"),
+            ("Filtered steering amplitude at peak", f"{after_peak:.3f}"),
         ]
-        review = f"""<h3>Review proposal</h3>{table(("Setting or measure", "Value"), rows)}
+        review = f"""<section class="card review"><h3>Review proposal</h3>{table(("Setting or measure", "Value"), rows)}
         <form method="post" action="/approve">{token_field}
         <input type="hidden" name="revision" value="{pending.revision}">
-        <button>Approve these settings</button></form>"""
+        <button>Approve these settings</button></form></section>"""
+        after = (f'<div class="plot after" role="img" aria-label="Steering spectrum after the filter, same scale">'
+                 f'{bars_html(filtered, amplitude, "filtered")}</div>'
+                 f'<div class="ticks"><span>3 Hz</span><span>6 Hz</span><span>9 Hz</span><span>12 Hz</span></div>'
+                 f'<p class="big">{after_peak:.3f}</p><p class="unit">filtered steering at {peak:.1f} Hz</p>' + fit_form)
+        if after_peak < amplitude:
+            winner = (f'<p class="winner"><strong>{100 * (1 - after_peak / amplitude):.0f}% less</strong>'
+                      f'steering at {peak:.1f} Hz with the {PROFILES[pending.profile][0]} profile</p>')
+        else:
+            winner = f'<p class="winner">No cut at {peak:.1f} Hz with this profile.</p>'
     status = f'<p role="status" class="status">{escape(message)}</p>' if message else ""
     return f"""<!doctype html>
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Steady Chair Clinic</title><style>
-:root {{ color-scheme: dark; font: 16px system-ui, sans-serif; background: #12212b; color: #eaf4f5; }}
+:root {{ --page: #f6f2ea; --panel: #ffffff; --ink: #1f2a36; --muted: #5b6672; --blue: #2f6fdf;
+  --blue-ink: #2459c4; --sun: #f2b134; --rule: #ddd5c4; --wash: #efe9dc;
+  color-scheme: light; font: 18px/1.45 system-ui, sans-serif; background: var(--page); color: var(--ink); }}
+* {{ box-sizing: border-box; }}
 body {{ margin: 0; }}
-main {{ max-width: 72rem; padding: 2rem clamp(1rem,5vw,4rem); margin: auto; }}
-h1 {{ font-size: clamp(2rem,5vw,3.5rem); margin: 0; letter-spacing: -.045em; }}
-h2 {{ margin: 0 0 .6rem; }}
-header p {{ color: #acd1d0; }}
-.panels {{ display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,27rem),1fr)); gap: 1rem; }}
-section {{ padding: 1.3rem; background: #1b303b; border: 1px solid #40616c; border-radius: .65rem; }}
-.report {{ margin-top: 1rem; }}
-.plot {{ display: flex; height: 8rem; align-items: end; gap: 1px; border-bottom: 1px solid #acd1d0; }}
-.plot span {{ flex: 1; background: #76dfce; }}
-.ticks {{ display: flex; justify-content: space-between; color: #acd1d0; }}
+main {{ max-width: 76rem; padding: 1.25rem clamp(1rem,4vw,2.5rem) 2rem; margin: auto; }}
+header {{ display: flex; flex-wrap: wrap; align-items: baseline; gap: .25rem 1.25rem; margin-bottom: .75rem; }}
+h1 {{ font-size: clamp(1.8rem,4vw,2.4rem); margin: 0; letter-spacing: -.02em; }}
+h1::before {{ content: ""; display: inline-block; width: .55rem; height: 1.8rem; margin-right: .7rem;
+  border-radius: 3px; background: var(--sun); vertical-align: -.25rem; }}
+h2 {{ margin: 0 0 .5rem; font-size: 1.15rem; }}
+h3 {{ margin: 0 0 .5rem; }}
+header p {{ margin: 0; color: var(--muted); font-size: .95rem; }}
+.card, section {{ padding: 1.1rem 1.4rem; background: var(--panel); border: 1px solid var(--rule); border-radius: 16px; }}
+.compare {{ display: grid; gap: 1rem; align-items: stretch; margin-bottom: 1rem;
+  grid-template-columns: minmax(0,1fr) minmax(0,1fr); }}
+.compare .winner-cell {{ grid-column: 1 / -1; order: 3; }}
+@media (min-width: 62rem) {{
+  .compare {{ grid-template-columns: minmax(0,1fr) 9.5rem minmax(0,1fr); }}
+  .compare .winner-cell {{ grid-column: auto; order: 0; }}
+}}
+.winner-cell {{ display: flex; align-items: center; justify-content: center; text-align: center; padding: .5rem; }}
+.winner {{ margin: 0; font-size: .95rem; color: var(--muted); }}
+.winner strong {{ display: block; font-size: 2rem; line-height: 1.1; color: var(--blue-ink); }}
+.big {{ margin: .5rem 0 0; font-size: 4.2rem; line-height: 1; font-weight: 800; font-variant-numeric: tabular-nums; }}
+.unit {{ margin: .2rem 0 0; color: var(--muted); }}
+.hint {{ margin: 2rem 0; color: var(--muted); font-size: 1.05rem; }}
+.status {{ margin: 0 0 1rem; border-left: .35rem solid var(--sun); padding: .6rem 1rem; background: var(--panel); border-radius: 8px; font-weight: 600; }}
+.plot {{ display: flex; height: 6.5rem; align-items: end; gap: 1px; border-bottom: 2px solid var(--muted); }}
+.plot span {{ flex: 1; background: var(--sun); }}
+.plot.after span {{ background: var(--blue); }}
+.ticks {{ display: flex; justify-content: space-between; color: var(--muted); font-size: .9rem; }}
+.grid {{ display: grid; gap: 1rem; grid-template-columns: repeat(auto-fit,minmax(min(100%,27rem),1fr)); margin-bottom: 1rem; }}
+.review {{ margin-bottom: 1rem; border-color: var(--blue); border-width: 2px; }}
+.report {{ margin-top: 0; }}
 .wide, pre {{ overflow: auto; }}
-table {{ border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; }}
-th, td {{ padding: .45rem .55rem; text-align: left; border-bottom: 1px solid #40616c; }}
+table {{ border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; font-size: .95rem; }}
+th, td {{ padding: .4rem .55rem; text-align: left; border-bottom: 1px solid var(--rule); }}
+th {{ color: var(--muted); font-weight: 600; }}
 form, details {{ margin-top: 1rem; }}
-button, select {{ font: inherit; padding: .45rem .75rem; border-radius: .35rem; }}
-button {{ background: #76dfce; color: #10262c; border: 1px solid transparent; cursor: pointer; font-weight: 650; }}
-.status {{ border-left: .3rem solid #76dfce; padding: .5rem .9rem; background: #1b303b; }}
+label {{ font-weight: 600; margin-right: .5rem; }}
+button, select {{ font: inherit; font-weight: 700; padding: .6rem 1.3rem; border-radius: 999px; border: 2px solid var(--blue); }}
+select {{ background: var(--panel); color: var(--ink); padding-right: 1rem; }}
+button {{ background: var(--blue); color: #fff; cursor: pointer; }}
+button:hover {{ background: var(--blue-ink); }}
+button:focus-visible, select:focus-visible {{ outline: 3px solid var(--sun); outline-offset: 2px; }}
+summary {{ cursor: pointer; color: var(--blue-ink); font-weight: 600; }}
 </style></head><body><main>
 <header><h1>Steady Chair Clinic</h1><p>Steady Chair is a research prototype, not a medical device.</p></header>
 {status}
-<div class="panels">
-<section><h2>Joystick spectrum</h2>
-<p>Steering amplitude at {peak:.1f} Hz is {amplitude:.3f} of full stick travel.</p>
+<div class="compare">
+<section class="card"><h2>Joystick spectrum</h2>
 <div class="plot" role="img" aria-label="Steering spectrum from 3 to 12 Hz. Peak at {peak:.1f} Hz.">{bars}</div>
 <div class="ticks"><span>3 Hz</span><span>6 Hz</span><span>9 Hz</span><span>12 Hz</span></div>
-<h2 style="margin-top:1.4rem">30 second fit</h2>
+<p class="big">{amplitude:.3f}</p><p class="unit">Steering amplitude at {peak:.1f} Hz, of full stick travel.</p></section>
+<div class="winner-cell">{winner}</div>
+<section class="card"><h2>After the filter</h2>{after}</section>
+</div>
+{review}
+<div class="grid">
+<section><h2>30 second fit</h2>
 <p>6,000 readings at 200 Hz. The fit replays the recording through the proposed filter.</p>
-<h3>Speed profiles</h3>{profiles}
-<form method="post" action="/propose">{token_field}
-<label>Profile <select name="profile">{options}</select></label>
-<button>Fit and review</button></form>{review}</section>
+<h3>Speed profiles</h3>{profiles}</section>
 <section><h2>Drive state and stop distance</h2>{state}</section>
 </div>
 <section class="report"><h2>Measured drive report</h2>{drive_report}</section>

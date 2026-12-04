@@ -24,13 +24,17 @@ DOOR_CARD_SECONDS = 9
 PRIORITY_SECONDS = 11
 GATE_SECONDS = 12
 DOOR_EXPLANATION = "Less shake at the wheels, not more door passes. The slower Room profile raises passes."
-INK = "#F2F6F4"
-SOFT = "#AEC4CC"
-BG = "#101F29"
-PANEL = "#1A303B"
-GRID = "#34515B"
-TEAL = "#80E2CB"
-AMBER = "#F5AE73"
+# The look: friendly and accessible. Sand page, white panels, access blue, sun yellow.
+INK = "#1F2A36"
+SOFT = "#5B6672"
+BG = "#F6F2EA"
+PANEL = "#FFFFFF"
+GRID = "#DDD5C4"
+TEAL = "#2459C4"      # access blue, dark enough for text on white
+BLUE = "#2F6FDF"
+SUN = "#F2B134"
+AMBER = "#D9920B"     # lines and fills
+AMBERT = "#8A5A00"    # amber text
 FONT_DIR = Path("/usr/share/fonts/truetype/dejavu")
 ENCODE = ["-an", "-c:v", "libx264", "-preset", "fast", "-crf", "19",
           "-threads", "3", "-pix_fmt", "yuv420p", "-movflags", "+faststart"]
@@ -49,6 +53,7 @@ def word(draw, x, y, value, size, color=INK, bold=False, anchor="lt"):
 def canvas(title, detail=None):
     image = Image.new("RGB", (WIDTH, HEIGHT), BG)
     draw = ImageDraw.Draw(image)
+    draw.rectangle((24, 30, 29, 124), fill=SUN)
     word(draw, 44, 34, "Steady Chair", 22, TEAL, True)
     word(draw, 42, 73, title, 50, bold=True)
     if detail:
@@ -108,7 +113,7 @@ def map_panel(draw, origin, path, color, label, wobble=None, gain=1):
     def place(px, py):
         return x + 45 + (px - 0.5) * scale, y + 205 - (py - 2) * scale
 
-    draw.rounded_rectangle((x, y, x + width, y + height), radius=16, fill=PANEL)
+    draw.rounded_rectangle((x, y, x + width, y + height), radius=16, fill=PANEL, outline=GRID)
     word(draw, x + 22, y + 19, label, 21 if wobble else 26, color, True)
     draw.rectangle((x + 19, y + 66, x + width - 19, y + height - 19), fill="#203944")
     for px in range(1, 6):
@@ -172,11 +177,11 @@ def path_frames(work):
         map_panel(draw, 43, raw[:position + 1], AMBER, "No filter", measured["None"], gain)
         map_panel(draw, 659, filtered[:position + 1], TEAL, "Low pass profile",
                   measured["Fixed low pass"], gain)
-        draw.rounded_rectangle((43, 546, 441, 681), radius=15, fill=PANEL)
-        draw.rounded_rectangle((459, 546, 1237, 681), radius=15, fill=PANEL)
+        draw.rounded_rectangle((43, 546, 441, 681), radius=15, fill=PANEL, outline=GRID)
+        draw.rounded_rectangle((459, 546, 1237, 681), radius=15, fill=PANEL, outline=GRID)
         word(draw, 63, 562, "Shared joystick input", 23, bold=True)
         word(draw, 479, 562, "Sideways shake, magnified", 23, bold=True)
-        word(draw, 895, 567, "No filter", 16, AMBER, True)
+        word(draw, 895, 567, "No filter", 16, AMBERT, True)
         word(draw, 990, 567, "Low pass profile", 16, TEAL, True)
         plot(draw, (63, 598, 421, 662), [(steer, INK)], 0.32, min(1, i / 38))
         trace_progress = (position - max(first[0][0], second[0][0])) / count
@@ -242,15 +247,15 @@ def priority_movie(cores, recordings, accepted, refused):
                   if i <= approach_frames else "Recorded approaches and stop counts from the same QNX run")
         image, draw = canvas("Who stops the chair under load?",
                              detail)
-        draw.rounded_rectangle((44, 184, 1236, 227), 10, fill=PANEL)
+        draw.rounded_rectangle((44, 184, 1236, 227), 10, fill=PANEL, outline=GRID)
         word(draw, 64, 195, "Load in both runs", 20, SOFT, True)
         for panel, (core, priority) in enumerate(cores):
             x = 314 + panel * 450
-            word(draw, x, 195, f"Core {core}    Busy loop at priority {priority}", 20, AMBER, True)
+            word(draw, x, 195, f"Core {core}    Busy loop at priority {priority}", 20, AMBERT, True)
         for panel, (priority, wheels, counts) in enumerate(recordings):
             x = 44 + panel * 605
-            color = (TEAL, AMBER)[panel]
-            draw.rounded_rectangle((x, 238, x + 587, 557), 14, fill=PANEL)
+            color = (TEAL, AMBERT)[panel]
+            draw.rounded_rectangle((x, 238, x + 587, 557), 14, fill=PANEL, outline=GRID)
             word(draw, x + 20, 253, f"Guard priority {priority}", 32, color, True)
             word(draw, x + 22, 294, "Drive backstop on", 20, SOFT)
             tick = wheels[0][0] + i * span / approach_frames
@@ -273,14 +278,14 @@ def priority_movie(cores, recordings, accepted, refused):
             if progress:
                 done, total, falls, guard, backstop = counts[progress - 1]
                 word(draw, x + 22, 451, f"{guard} guard stops", 24, TEAL, True)
-                word(draw, x + 280, 451, f"{backstop} backstop stops", 24, AMBER, True)
+                word(draw, x + 280, 451, f"{backstop} backstop stops", 24, AMBERT, True)
                 word(draw, x + 22, 495, f"{done} of {total} approaches", 22, SOFT)
                 word(draw, x + 565, 495, f"{falls} falls", 22, INK, True, anchor="rt")
                 draw.rounded_rectangle((x + 22, 532, x + 22 + 543 * done / total, 539), 3, fill=color)
             else:
                 word(draw, x + 22, 495, "Same first approach under load", 22, SOFT)
         if i >= approach_frames + count_frames:
-            draw.rounded_rectangle((44, 574, 1236, 655), 12, fill=PANEL)
+            draw.rounded_rectangle((44, 574, 1236, 655), 12, fill=PANEL, outline=GRID)
             word(draw, 64, 586, f"Filter: {accepted}", 20, SOFT)
             word(draw, 64, 615, f"Filter: {refused}", 23, INK, True)
         yield image
@@ -336,7 +341,7 @@ def gate_movie(work):
             if complete:
                 word(draw, 1209, y + 8, "PASS", 23, TEAL, True, anchor="rt")
             elif active and (index == len(moments) - 1 or moment < moments[index + 1]):
-                word(draw, 1209, y + 8, "Running", 23, AMBER, True, anchor="rt")
+                word(draw, 1209, y + 8, "Running", 23, AMBERT, True, anchor="rt")
         if complete:
             word(draw, 48, 620, summary, 29, TEAL, True)
         word(draw, 49, 659, TIMING_NOTE, 19, SOFT)
@@ -389,7 +394,7 @@ def numbers(work):
     image, draw = canvas("Less sideways wobble", "Mean path span in an 815 mm doorway")
     for i, ((_, value), label) in enumerate(zip(entries, ("No filter", "Low pass", "Adaptive"), strict=True)):
         x = 43 + i * 403
-        draw.rounded_rectangle((x, 203, x + 386, 449), radius=18, fill=PANEL)
+        draw.rounded_rectangle((x, 203, x + 386, 449), radius=18, fill=PANEL, outline=GRID)
         color = AMBER if i == 0 else TEAL
         word(draw, x + 25, 233, label, 30, SOFT)
         word(draw, x + 21, 291, value, 69, color, True)
@@ -422,7 +427,7 @@ def clinic_movie(work, output):
     images = work / "clinic" / "%04d.png"
     media("ffmpeg", "-v", "error", "-y", "-filter_threads", "1",
           "-framerate", CLINIC_FPS, "-i", images,
-          "-vf", "scale=1152:720,pad=1280:720:64:0:color=0x101F29,fps=25",
+          "-vf", "scale=1152:720,pad=1280:720:64:0:color=0xF6F2EA,fps=25",
           *ENCODE, output)
 
 
@@ -439,20 +444,35 @@ def door_movie(work, takes, output):
     shake = [turn_shake(raw), turn_shake(filtered)]
     if not shake[1] < shake[0]:
         raise ValueError("The live doorway takes did not show less steering shake with the filter")
+    less = 100 * (1 - shake[1] / shake[0])
     image, draw = canvas("The same hand at the doorway", "Two live runs from the same recording")
-    for x, label, color, value in ((16, "No filter", AMBER, shake[0]),
-                                   (648, "Low pass profile", TEAL, shake[1])):
-        word(draw, x + 8, 535, label, 28, color, True)
-        word(draw, x + 8, 580, "Shake in the turn command at the wheels, this run", 20, SOFT)
-        word(draw, x + 8, 610, f"{value:.1f} degrees per second", 40, color, True)
+    top, bottom = 176, 676
+    for x, label, pill, ink, value, winner in (
+            (24, "No filter", SUN, INK, shake[0], False),
+            (700, "Low pass profile", BLUE, "#FFFFFF", shake[1], True)):
+        draw.rounded_rectangle((x, top, x + 556, bottom), 22, fill=PANEL,
+                               outline=BLUE if winner else GRID, width=4 if winner else 2)
+        width = font(24, True).getlength(label)
+        draw.rounded_rectangle((x + 20, top + 16, x + 52 + width, top + 58), 21, fill=pill)
+        word(draw, x + 36, top + 26, label, 24, ink, True)
+        draw.rectangle((x + 10, top + 64, x + 546, top + 341), outline=GRID, width=2)
+        word(draw, x + 24, top + 352, "Shake in the turn command at the wheels, this run", 19, SOFT)
+        number = f"{value:.1f}"
+        word(draw, x + 24, top + 374, number, 96, TEAL if winner else INK, True)
+        word(draw, x + 24 + font(96, True).getlength(number) + 18, top + 396, "degrees", 28, SOFT)
+        word(draw, x + 24 + font(96, True).getlength(number) + 18, top + 430, "per second", 28, SOFT)
+    # The plain winner line, between the two cards.
+    for y, text, size, color, bold in ((338, "Low pass", 22, SOFT, True), (366, "shakes", 22, SOFT, False),
+                                       (398, f"{less:.0f}%", 44, TEAL, True), (452, "less", 22, SOFT, False)):
+        word(draw, 640, y, text, size, color, bold, anchor="mt")
     overlay = work / "door-overlay.png"
     image.save(overlay)
     media("ffmpeg", "-v", "error", "-y", "-filter_threads", "1",
           "-i", takes / "02-raw/chair.avi", "-i", takes / "01-home/chair.avi", "-i", overlay,
           "-filter_complex",
-          "[0:v]crop=960:504:0:36,scale=616:323,setsar=1[a];"
-          "[1:v]crop=960:504:0:36,scale=616:323,setsar=1[b];"
-          "[2:v][a]overlay=16:190[c];[c][b]overlay=648:190,fps=25[v]",
+          "[0:v]crop=700:356:200:88,scale=532:271,setsar=1[a];"
+          "[1:v]crop=700:356:200:88,scale=532:271,setsar=1[b];"
+          "[2:v][a]overlay=36:" + str(top + 66) + "[c];[c][b]overlay=712:" + str(top + 66) + ",fps=25[v]",
           "-map", "[v]", "-t", DOOR_CARD_SECONDS, *ENCODE, output)
     print(f"PASS Live doorway takes side by side: turn shake {shake[0]:.1f} deg/s no filter, "
           f"{shake[1]:.1f} deg/s low pass.", file=sys.stderr, flush=True)
@@ -461,7 +481,7 @@ def door_movie(work, takes, output):
 def home_movie(take, output):
     # Crop the top banner. Keep the room, chair and readouts from the movie writer.
     media("ffmpeg", "-v", "error", "-y", "-filter_threads", "1", "-i", take / "chair.avi",
-          "-vf", "crop=960:504:0:36,scale=1280:672,pad=1280:720:0:24:color=0x101F29,setsar=1",
+          "-vf", "crop=960:504:0:36,scale=1280:672,pad=1280:720:0:24:color=0xF6F2EA,setsar=1",
           *ENCODE, output)
 
 

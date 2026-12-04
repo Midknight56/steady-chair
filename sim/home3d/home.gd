@@ -8,10 +8,15 @@ const FLOOR := Color("#ad997e")
 const TRIM := Color("#4a5751")
 const SHELL := Color("#1343df")
 const DARK := Color("#252b30")
-const WHITE := Color("#f5ecdc")
-const SOFT := Color("#b8cec6")
-const AMBER := Color("#ffc06c")
-const GREEN := Color("#8fe1bb")
+# The look: friendly and accessible. Sand page, white panels, access blue, sun yellow.
+const WHITE := Color("#1f2a36")   # text on the white panels
+const SOFT := Color("#5b6672")    # small labels
+const AMBER := Color("#f2b134")   # sun yellow, floor guides
+const GREEN := Color("#2f6fdf")   # access blue
+const WARN := Color("#8a5a00")    # status text when the guard acts
+const PAGE := Color("#f6f2ea")
+const PANEL := Color("#ffffff")
+const RULE := Color("#ddd5c4")
 const STAIR_RISE := 0.20
 const STAIR_RUN := 0.38
 const STAIR_DROPS := 3
@@ -129,7 +134,7 @@ func _process(_delta: float) -> void:
 	else:
 		status.text = ["DRIVE CLEAR", "GUARD SLOWS", "GUARD STOPS"][guard_level]
 		drive_value.text = "%.2f / %.2f m/s" % [float(row[12]), float(row[13])]
-	status.add_theme_color_override("font_color", AMBER if guard_level > 0 else GREEN)
+	status.add_theme_color_override("font_color", WARN if guard_level > 0 else GREEN)
 	wheel_value.text = "%.2f / %.2f m/s" % [float(row[10]), float(row[11])]
 	drop_value.text = "Clear" if float(row[6]) >= 10 and float(row[7]) >= 10 else "%.2f / %.2f m" % [float(row[6]), float(row[7])]
 	tilt_value.text = "%.1f / %.1f deg" % [rad_to_deg(pitch), rad_to_deg(roll)]
@@ -176,7 +181,7 @@ func build_lighting() -> void:
 	var world := WorldEnvironment.new()
 	var env := Environment.new()
 	env.background_mode = Environment.BG_COLOR
-	env.background_color = Color("#243936")
+	env.background_color = PAGE
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	env.ambient_light_color = Color("#f0f5e8")
 	env.ambient_light_energy = 0.50
@@ -205,7 +210,7 @@ func build_room(edge: float) -> void:
 	camera.position = Vector3(8.0, 4.0, 4.5) if stair else Vector3(5.1, 6.4, 6.4)
 	camera.look_at(Vector3(3.2, 0.12, -2.0) if stair else Vector3(3.0, 0.15, -2.1))
 	var ground_y := -0.78 if stair else -0.56
-	box(room, Vector3(20, 0.08, 16), Vector3(3, ground_y, -2), Color("#344b47"))
+	box(room, Vector3(20, 0.08, 16), Vector3(3, ground_y, -2), Color("#e9e0cd"))
 	if course == "ramp":
 		slab(0, 2, 0)
 		slab(4, 6, 0.4)
@@ -360,22 +365,23 @@ func panel(parent: CanvasLayer, rect: Rect2, tint: Color) -> void:
 func build_overlay() -> void:
 	var layer := CanvasLayer.new()
 	add_child(layer)
-	var ink := Color("#162623")
-	panel(layer, Rect2(0, 0, 960, 86), ink)
-	panel(layer, Rect2(0, 446, 960, 94), ink)
-	panel(layer, Rect2(34, 25, 3, 44), GREEN)
+	panel(layer, Rect2(0, 0, 960, 86), PANEL)
+	panel(layer, Rect2(0, 86, 960, 2), RULE)
+	panel(layer, Rect2(0, 446, 960, 94), PANEL)
+	panel(layer, Rect2(0, 444, 960, 2), RULE)
+	panel(layer, Rect2(34, 25, 5, 44), AMBER)
 	label(layer, "STEADY CHAIR  /  SIMULATION", Vector2(49, 20), 13, GREEN)
 	title = label(layer, "", Vector2(47, 37), 30, WHITE)
 	status = label(layer, "", Vector2(693, 36), 19, GREEN)
 	status.size.x = 230
 	status.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	drive_title = label(layer, "Request / applied", Vector2(36, 463), 14, SOFT)
-	label(layer, "Wheels  L / R", Vector2(271, 463), 14, SOFT)
-	label(layer, "Drop clearance  L / R", Vector2(506, 463), 14, SOFT)
-	label(layer, "Pitch / roll", Vector2(741, 463), 14, SOFT)
+	drive_title = label(layer, "Request / applied", Vector2(36, 458), 14, SOFT)
+	label(layer, "Wheels  L / R", Vector2(271, 458), 14, SOFT)
+	label(layer, "Drop clearance  L / R", Vector2(506, 458), 14, SOFT)
+	label(layer, "Pitch / roll", Vector2(741, 458), 14, SOFT)
 	for x in [249, 484, 719]:
-		panel(layer, Rect2(x, 467, 1, 46), Color("#46635a"))
-	drive_value = label(layer, "", Vector2(36, 486), 20, WHITE)
-	wheel_value = label(layer, "", Vector2(271, 486), 20, WHITE)
-	drop_value = label(layer, "", Vector2(506, 486), 20, WHITE)
-	tilt_value = label(layer, "", Vector2(741, 486), 20, WHITE)
+		panel(layer, Rect2(x, 467, 1, 46), RULE)
+	drive_value = label(layer, "", Vector2(36, 480), 26, WHITE)
+	wheel_value = label(layer, "", Vector2(271, 480), 26, WHITE)
+	drop_value = label(layer, "", Vector2(506, 480), 26, WHITE)
+	tilt_value = label(layer, "", Vector2(741, 480), 26, WHITE)
