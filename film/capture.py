@@ -321,6 +321,10 @@ def clinic(work):
                 take_clinic(page, frames, 3)
                 fit.click()
                 page.get_by_text("Fit ready for review.", exact=True).wait_for()
+                big = page.locator("p.big").all_text_contents()
+                (work / "evidence" / "clinic-amplitude.txt").write_text(
+                    f"Steering amplitude at the peak: raw {big[0]}, filtered {big[1]}
+", encoding="utf-8")
                 take_clinic(page, frames, 3)
                 review = page.get_by_role("heading", name="Review proposal")
                 review.evaluate("""heading => {
