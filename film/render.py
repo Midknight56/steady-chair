@@ -58,7 +58,8 @@ class Scaled:
     def points(value):
         if isinstance(value, (int, float)):
             return value * S
-        return [Scaled.points(item) for item in value]
+        scaled = [Scaled.points(item) for item in value]
+        return tuple(scaled) if isinstance(value, tuple) else scaled
 
     @staticmethod
     def stroke(width):
