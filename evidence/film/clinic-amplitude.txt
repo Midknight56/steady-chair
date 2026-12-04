@@ -1,0 +1,1 @@
+Steering amplitude at the peak: raw 0.0441, filtered 0.0044

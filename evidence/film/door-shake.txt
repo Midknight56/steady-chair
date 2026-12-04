@@ -1,0 +1,1 @@
+No filter 2.6625 deg/s, low pass 0.7691 deg/s, 71.11% less (shown as 71%).

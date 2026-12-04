@@ -2,4 +2,4 @@ PASS Same recorded input. Both chairs cross the doorway. The home recorded both 
 PASS Chair moves and stops at the edge with forward input held.
 PASS Clinic fits the recording and saves the approved Travel profile.
 PASS Live wheel motion, held brakes, approach counts and the filter priority refusal.
-Red: 0 of 10. Total time 852 s.
+Red: 0 of 10. Total time 914 s.
