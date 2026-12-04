@@ -510,8 +510,7 @@ def door_movie(work, takes, output):
           f"[c][b]overlay={round(712 * S)}:{round((top + 66) * S)},fps=25[v]",
           "-map", "[v]", "-t", DOOR_CARD_SECONDS, *ENCODE, output)
     (work / "evidence" / "door-shake.txt").write_text(
-        f"No filter {shake[0]:.4f} deg/s, low pass {shake[1]:.4f} deg/s, {less:.2f}% less (shown as {less:.0f}%).
-",
+        f"No filter {shake[0]:.4f} deg/s, low pass {shake[1]:.4f} deg/s, {less:.2f}% less (shown as {less:.0f}%).\n",
         encoding="utf-8")
     print(f"PASS Live doorway takes side by side: turn shake {shake[0]:.4f} deg/s no filter, "
           f"{shake[1]:.4f} deg/s low pass, {less:.2f}% less.", file=sys.stderr, flush=True)
